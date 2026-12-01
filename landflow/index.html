@@ -728,7 +728,8 @@ textarea.form-input{resize:vertical;min-height:80px}
         <div class="form-group"><label class="form-label">Assignor city, state</label><input class="form-input" id="f-assignor-city-state" maxlength="80" placeholder="City, ST"></div>
         <div class="form-group"><label class="form-label">Assignor ZIP</label><input class="form-input" id="f-assignor-zip" maxlength="20"></div>
         <div class="form-group"><label class="form-label">Signer title</label><input class="form-input" id="f-signer-title" maxlength="80"></div>
-        <div class="form-group form-full"><label class="form-label">DOT beneficiary of record</label><input class="form-input" id="f-dot-beneficiary" maxlength="200" placeholder="Name on the recorded deed of trust, exactly as written"></div>
+        <div class="form-group form-full"><label class="form-label">DOT grantor of record</label><input class="form-input" id="f-dot-grantor" maxlength="200" placeholder="Grantor on the recorded deed of trust, exactly as written"></div>
+        <div class="form-group form-full"><label class="form-label">DOT beneficiary of record</label><input class="form-input" id="f-dot-beneficiary" maxlength="200" placeholder="Beneficiary on the recorded deed of trust, exactly as written"></div>
       </div>
       <div class="form-section" style="margin-top:16px">📜 Deed of Trust recording</div>
       <div class="form-grid">
@@ -1969,6 +1970,7 @@ function openLoanModal(editId) {
     document.getElementById('f-assignor-zip').value = l.assignor_zip||'';
     document.getElementById('f-signer-title').value = l.signer_title||'';
     document.getElementById('f-dot-beneficiary').value = l.dot_beneficiary_name||'';
+    document.getElementById('f-dot-grantor').value = l.dot_grantor_name||'';
     document.getElementById('f-recording-date').value = l.recording_date||'';
     document.getElementById('f-instrument').value = l.instrument_number||'';
     document.getElementById('f-recording-book').value = l.recording_book||'';
@@ -2063,7 +2065,7 @@ function clearLoanForm() {
   ['f-borrower','f-seller','f-seller-phone','f-seller-address','f-price-paid','f-buyer-company','f-buyer-address','f-phone','f-email','f-ssn','f-buyer-state','f-buyer-county','f-state','f-county','f-parcel','f-acreage','f-address','f-legaldesc','f-titled-owner',
    'f-saleprice','f-down','f-loanamt','f-rate','f-origdate','f-firstpay','f-investor','f-inv-contact',
    'f-inv-date','f-inv-price','f-nb-name','f-nb-business','f-nb-phone','f-nb-email','f-nb-address','f-loan-servicer','f-loan-servicer-web','f-notes',
-   'f-dot-date','f-note-date','f-dot-trustee','f-dot-full-legal','f-dot-beneficiary','f-recording-date','f-instrument','f-recording-book','f-recording-page',
+   'f-dot-date','f-note-date','f-dot-trustee','f-dot-full-legal','f-dot-beneficiary','f-dot-grantor','f-recording-date','f-instrument','f-recording-book','f-recording-page',
    'f-assignor-name','f-assignor-entity','f-assignor-line1','f-assignor-city-state','f-assignor-zip','f-signer-title',
    'f-notary-state','f-notary-county','f-notary-date','f-notary-name','f-notary-commission-number','f-notary-commission-county','f-notary-expires']
   .forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
@@ -2278,6 +2280,7 @@ async function saveLoan() {
     assignor_zip: document.getElementById('f-assignor-zip').value,
     signer_title: document.getElementById('f-signer-title').value,
     dot_beneficiary_name: document.getElementById('f-dot-beneficiary').value,
+    dot_grantor_name: document.getElementById('f-dot-grantor').value,
   });
   if (assignmentError) return showToast('⚠️ ' + assignmentError, 'error');
   // Origination date is no longer required: it is blank until the deed of trust
@@ -2312,6 +2315,7 @@ async function saveLoan() {
     assignor_zip: document.getElementById('f-assignor-zip').value.trim() || null,
     signer_title: document.getElementById('f-signer-title').value.trim() || null,
     dot_beneficiary_name: document.getElementById('f-dot-beneficiary').value.trim() || null,
+    dot_grantor_name: document.getElementById('f-dot-grantor').value.trim() || null,
     dot_date: document.getElementById('f-dot-date').value || null,
     note_date: document.getElementById('f-note-date').value || null,
     dot_trustee_name: document.getElementById('f-dot-trustee').value.trim() || null,
@@ -5391,7 +5395,7 @@ const MERGE_FIELDS = [
     ['{note_date}', 'Promissory note date (never the package generation date)'],
     ['{dot_trustee_name}', 'DOT trustee (blank leaves the underscore line)'],
     ['{dot_full_legal}', 'Optional full legal; blank removes that paragraph'],
-    ['{original_borrower_name}', 'DOT grantor (buyer name, not renamed)'],
+    ['{original_borrower_name}', 'Grantor on the recorded deed of trust, or the buyer name'],
     ['{original_beneficiary_name}', 'Beneficiary named on the recorded deed of trust'],
     ['{recording_date}', 'DOT recording date'],
     ['{instrument_number}', 'DOT instrument number'],

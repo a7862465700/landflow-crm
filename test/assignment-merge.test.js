@@ -60,6 +60,19 @@ test("address splits keep ZIP+4, a 5-digit ZIP, and give up on a line with no ci
   assert.equal(plus4.zip, "48038-7415");
   assert.equal(plus4.csz, "CLINTON TWP, MI 48038-7415");
 
+  const broadway = merge.splitPostalAddress("970 W Broadway, Suite E324, Jackson, WY 83001-6402");
+  assert.equal(broadway.line1, "970 W Broadway, Suite E324");
+  assert.equal(broadway.city, "Jackson");
+  assert.equal(broadway.state, "WY");
+  assert.equal(broadway.zip, "83001-6402");
+  assert.equal(broadway.csz, "Jackson, WY 83001-6402");
+
+  const hash = merge.splitPostalAddress("970 W Broadway # E324, Jackson, WY 83001-6402");
+  assert.equal(hash.line1, "970 W Broadway # E324");
+  assert.equal(hash.city, "Jackson");
+  assert.equal(hash.state, "WY");
+  assert.equal(hash.zip, "83001-6402");
+
   const five = merge.splitPostalAddress("Lot 19 Halago Ln, Hot Springs Village, AR 71909");
   assert.equal(five.line1, "Lot 19 Halago Ln");
   assert.equal(five.city, "Hot Springs Village");
@@ -392,13 +405,28 @@ test("a missing database column can be identified and skipped", () => {
   assert.equal(merge.unknownColumnName({ message: "permission denied" }), "");
 });
 
-test("a different buyer company or titled owner warns and does not rename the buyer", () => {
-  const loan = { borrower: "Michael Lazar", buyer_company: "Terra Equity Holdings LLC" };
-  const warning = merge.titleMismatchWarning(loan);
-  assert.match(warning, /Terra Equity Holdings LLC/);
-  assert.match(warning, /Michael Lazar/);
-  assert.match(warning, /not changed/);
-  assert.equal(loan.borrower, "Michael Lazar");
+test("the recorded DOT grantor is used when set and the buyer name is not renamed", () => {
+  const unset = {
+    borrower: "Michael Lazar",
+    buyer_company: "Terra Equity Holdings LLC",
+    dot_grantor_name: "",
+  };
+  const unsetFields = merge.buildAssignmentFields(unset, {});
+  assert.equal(unsetFields.original_borrower_name, "Michael Lazar");
+  assert.equal(unset.borrower, "Michael Lazar");
+  assert.equal(
+    merge.titleMismatchWarning(unset),
+    "DOT grantor not set. Borrower is Michael Lazar; buyer company is Terra Equity Holdings LLC. Confirm who signed the deed of trust."
+  );
+
+  const set = {
+    borrower: "Michael Lazar",
+    buyer_company: "Terra Equity Holdings LLC",
+    dot_grantor_name: "Terra Equity Holdings LLC",
+  };
+  assert.equal(merge.buildAssignmentFields(set, {}).original_borrower_name, "Terra Equity Holdings LLC");
+  assert.equal(set.borrower, "Michael Lazar");
+  assert.equal(merge.titleMismatchWarning(set), "");
   assert.equal(merge.titleMismatchWarning({ borrower: "Terra Equity Holdings LLC", buyer_company: "Terra Equity Holdings, LLC" }), "");
   assert.equal(merge.titleMismatchWarning({ borrower: "Michael Lazar", buyer_company: "" }), "");
   const titled = merge.titleMismatchWarning({
@@ -406,7 +434,7 @@ test("a different buyer company or titled owner warns and does not rename the bu
     buyer_company: "Michael Lazar",
     titled_owner: "Terra Equity Holdings LLC",
   });
-  assert.match(titled, /^Titled owner is Terra Equity Holdings LLC/);
+  assert.equal(titled, "DOT grantor not set. Borrower is Michael Lazar; titled owner is Terra Equity Holdings LLC. Confirm who signed the deed of trust.");
 });
 
 test("new assignment inputs are rejected when they are not a date or a short instrument number", () => {

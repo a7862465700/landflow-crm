@@ -87,6 +87,8 @@
   const STATE_CODES = {};
   Object.keys(STATE_BY_NAME).forEach(function (name) { STATE_CODES[STATE_BY_NAME[name]] = true; });
 
+  // Parse from the right: ZIP, then state, then the last comma part is the city.
+  // Everything before that city is the street, so a suite stays on line 1.
   // A split counts only when street, city, state, and ZIP are all found.
   // Otherwise the whole line stays in line1 and city/state/ZIP stay blank.
   function splitPostalAddress(oneLine) {
@@ -224,14 +226,17 @@
 
   // Warns only. The borrower / DOT grantor is left exactly as stored.
   function titleMismatchWarning(loan) {
+    if (text(loan && loan.dot_grantor_name)) return '';
     const buyer = text(loan && loan.borrower);
     const company = text(loan && loan.buyer_company);
     const titled = text(loan && loan.titled_owner);
-    const other = titled || company;
-    const label = titled ? 'Titled owner' : 'Buyer company';
-    if (!buyer || !other || sameParty(buyer, other)) return '';
-    return label + ' is ' + other + '. The DOT grantor stays the buyer, ' + buyer +
-      '. These names differ — confirm who is on title before recording. The borrower was not changed.';
+    if (buyer && company && !sameParty(buyer, company)) {
+      return 'DOT grantor not set. Borrower is ' + buyer + '; buyer company is ' + company + '. Confirm who signed the deed of trust.';
+    }
+    if (buyer && titled && !sameParty(buyer, titled)) {
+      return 'DOT grantor not set. Borrower is ' + buyer + '; titled owner is ' + titled + '. Confirm who signed the deed of trust.';
+    }
+    return '';
   }
 
   function selectNewestAssignmentTemplate(files) {
@@ -303,7 +308,7 @@
       ['default_assignor_name', 200], ['default_assignor_entity_type', 160],
       ['default_assignor_address_line1', 200], ['default_assignor_city_state', 80],
       ['default_assignor_zip', 20], ['default_signer_title', 80],
-      ['dot_beneficiary_name', 200],
+      ['dot_beneficiary_name', 200], ['dot_grantor_name', 200],
       ['first_name', 80], ['last_name', 80], ['dot_trustee_name', 200],
       ['dot_full_legal', 8000],
     ];
@@ -403,7 +408,7 @@
       dot_trustee_name: text(row.dot_trustee_name),
       dot_full_legal: text(row.dot_full_legal),
       original_principal_amount: principal,
-      original_borrower_name: text(row.borrower),
+      original_borrower_name: text(row.dot_grantor_name) || text(row.borrower),
       recording_date: formatMergeDate(row.recording_date),
       instrument_number: text(row.instrument_number),
       recording_book: bookOrPage(row.recording_book),

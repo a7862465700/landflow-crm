@@ -165,6 +165,7 @@ alter table loans add column if not exists assignor_city_state text;
 alter table loans add column if not exists assignor_zip text;
 alter table loans add column if not exists signer_title text;
 alter table loans add column if not exists dot_beneficiary_name text;
+alter table loans add column if not exists dot_grantor_name text;
 
 alter table user_settings add column if not exists default_assignor_name text;
 alter table user_settings add column if not exists default_assignor_entity_type text;
