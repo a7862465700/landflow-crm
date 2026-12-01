@@ -19,6 +19,7 @@
      below (jspdf, html2canvas, pizzip, docxtemplater, jszip, mammoth)
      are only referenced inside function bodies and can keep defer. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="template-picker.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script defer src="https://unpkg.com/pizzip@3.2.0/dist/pizzip.js"></script>
@@ -4881,11 +4882,12 @@ async function syncSaleDocsFromDropbox() {
   );
 }
 
-// Finds the Purchase Agreement template and loads its bytes once. Returned so a
-// bulk run fetches it a single time rather than per loan.
+// Finds the newest Purchase Agreement template and loads its bytes once. Returned
+// so a bulk run fetches it a single time rather than per loan. An older card
+// whose name also matches stays in the library and is not used.
 async function loadAgreementTemplate() {
-  const template = vaultFiles.find(f =>
-    f.cat_id === 'template' && /purchase.*(agreement|contract)/i.test(f.name)
+  const template = TemplatePicker.selectNewestTemplate(
+    vaultFiles, /purchase.*(agreement|contract)/i
   );
   if (!template) throw new Error('No Purchase Agreement template found. Upload one under Templates first.');
   if (!template.data) {
@@ -4973,10 +4975,9 @@ async function quickGeneratePurchaseAgreement() {
   if (!loanId) return showToast('No loan selected', 'error');
   const loan = loans.find(l => l.id === loanId);
   if (!loan) return showToast('Loan not found', 'error');
-  // Find the purchase agreement template by name
-  const template = vaultFiles.find(f =>
-    f.cat_id === 'template' &&
-    /purchase.*(agreement|contract)/i.test(f.name)
+  // Newest purchase agreement or contract. The first name match can be the old card.
+  const template = TemplatePicker.selectNewestTemplate(
+    vaultFiles, /purchase.*(agreement|contract)/i
   );
   if (!template) return showToast('No Purchase Agreement template found. Upload one under Templates first.', 'error');
   showToast('Generating Purchase Agreement…');
