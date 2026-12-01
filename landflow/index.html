@@ -615,8 +615,8 @@ textarea.form-input{resize:vertical;min-height:80px}
       </div>
       <div class="form-section">👤 Buyer Info</div>
       <div class="form-grid">
-        <div class="form-group"><label class="form-label">Buyer Full Name *</label><input class="form-input" id="f-borrower" placeholder="John & Jane Smith"></div>
-        <div class="form-group"><label class="form-label">Buyer Company</label><input class="form-input" id="f-buyer-company" placeholder="Terra Equity Holdings LLC" oninput="autoFillFromBuyer()"></div>
+        <div class="form-group"><label class="form-label">Buyer Full Name *</label><input class="form-input" id="f-borrower" placeholder="John & Jane Smith" oninput="refreshTitleWarning()"></div>
+        <div class="form-group"><label class="form-label">Buyer Company</label><input class="form-input" id="f-buyer-company" placeholder="Terra Equity Holdings LLC" oninput="autoFillFromBuyer();refreshTitleWarning()"></div>
         <div class="form-group"><label class="form-label">Buyer Phone</label><input class="form-input" id="f-phone" type="tel" placeholder="5550000000"></div>
         <div class="form-group"><label class="form-label">Buyer Email</label><input class="form-input" id="f-email" type="email" placeholder="buyer@email.com"></div>
         <div class="form-group form-full"><label class="form-label">Buyer Address</label><input class="form-input" id="f-buyer-address" placeholder="2505 Anthem Village Drive, Suite E315 Henderson NV 89062"></div>
@@ -637,6 +637,8 @@ textarea.form-input{resize:vertical;min-height:80px}
         <div class="form-group"><label class="form-label">Latitude</label><input class="form-input" id="f-lat" type="number" step="0.0000001" placeholder="34.5037"></div>
         <div class="form-group"><label class="form-label">Longitude</label><input class="form-input" id="f-lng" type="number" step="0.0000001" placeholder="-93.0552"></div>
         <div class="form-group form-full"><label class="form-label">Legal Description</label><textarea class="form-input" id="f-legaldesc" rows="3" placeholder="Full legal description — no character limit"></textarea></div>
+        <div class="form-group form-full"><label class="form-label">Titled owner</label><input class="form-input" id="f-titled-owner" maxlength="200" placeholder="Only if title is in a different name than the buyer" oninput="refreshTitleWarning()"></div>
+        <div class="form-group form-full" id="f-title-warning" style="display:none;background:rgba(201,64,64,0.12);border:1px solid rgba(201,64,64,0.45);border-radius:var(--r);padding:10px 12px;font-size:12px;color:var(--text);line-height:1.45"></div>
       </div>
       <div class="form-section" style="margin-top:16px">📋 Loan Terms</div>
       <div class="form-grid">
@@ -716,6 +718,24 @@ textarea.form-input{resize:vertical;min-height:80px}
           Send this note buyer a Hickory Street Finance portal invite. They'll sign in with the email above — the one on their PaperStack assignment letter.
         </div>
         <button type="button" class="btn btn-sm" style="background:var(--gold);color:#000;font-weight:600;white-space:nowrap" onclick="inviteNoteBuyerToHSF()">✉️ Invite to HSF</button>
+      </div>
+      <div class="form-section" style="margin-top:16px">📜 Deed of Trust recording</div>
+      <div class="form-grid">
+        <div class="form-group"><label class="form-label">DOT date</label><input class="form-input" id="f-dot-date" type="date"></div>
+        <div class="form-group"><label class="form-label">Recording date</label><input class="form-input" id="f-recording-date" type="date"></div>
+        <div class="form-group"><label class="form-label">Instrument number</label><input class="form-input" id="f-instrument" maxlength="40" placeholder="2026-007770"></div>
+        <div class="form-group"><label class="form-label">Book</label><input class="form-input" id="f-recording-book" maxlength="40" placeholder="Blank prints N/A"></div>
+        <div class="form-group"><label class="form-label">Page</label><input class="form-input" id="f-recording-page" maxlength="40" placeholder="Blank prints N/A"></div>
+      </div>
+      <div class="form-section" style="margin-top:16px">🖊️ Notary (assignment acknowledgment)</div>
+      <div class="form-grid">
+        <div class="form-group"><label class="form-label">Notary state</label><input class="form-input" id="f-notary-state" maxlength="40" placeholder="Arkansas"></div>
+        <div class="form-group"><label class="form-label">Notary county</label><input class="form-input" id="f-notary-county" maxlength="40" placeholder="Garland"></div>
+        <div class="form-group"><label class="form-label">Notary date</label><input class="form-input" id="f-notary-date" type="date"></div>
+        <div class="form-group"><label class="form-label">Notary name</label><input class="form-input" id="f-notary-name" maxlength="120"></div>
+        <div class="form-group"><label class="form-label">Commission number</label><input class="form-input" id="f-notary-commission-number" maxlength="40"></div>
+        <div class="form-group"><label class="form-label">County of commission</label><input class="form-input" id="f-notary-commission-county" maxlength="80"></div>
+        <div class="form-group"><label class="form-label">Commission expires</label><input class="form-input" id="f-notary-expires" type="date"></div>
       </div>
       <div class="form-section" style="margin-top:16px">📝 Notes</div>
       <div class="form-group form-full"><textarea class="form-input" id="f-notes" rows="2" placeholder="Internal notes..."></textarea></div>
@@ -841,6 +861,10 @@ textarea.form-input{resize:vertical;min-height:80px}
     <div class="modal-body">
       <div class="form-grid">
         <div class="form-group form-full"><label class="form-label">Company Name</label><input class="form-input" id="set-company" placeholder="Elk Creek Group USA LLC"></div>
+        <div class="form-group"><label class="form-label">Signer first name</label><input class="form-input" id="set-first" maxlength="80" placeholder="Richard"></div>
+        <div class="form-group"><label class="form-label">Signer last name</label><input class="form-input" id="set-last" maxlength="80" placeholder="Alberty"></div>
+        <div class="form-group"><label class="form-label">Signer title</label><input class="form-input" id="set-signer-title" maxlength="80" placeholder="Sole member"></div>
+        <div class="form-group"><label class="form-label">Assignor entity type</label><input class="form-input" id="set-entity-type" maxlength="160" placeholder="a Wyoming limited liability company"></div>
         <div class="form-group form-full"><label class="form-label">Company Address</label><input class="form-input" id="set-address" placeholder="123 Main St, Suite 100, Denver CO 80202"></div>
         <div class="form-group"><label class="form-label">Phone</label><input class="form-input" id="set-phone" type="tel" placeholder="5550000000"></div>
         <div class="form-group"><label class="form-label">Email</label><input class="form-input" id="set-email" type="email" placeholder="info@company.com"></div>
@@ -949,6 +973,7 @@ textarea.form-input{resize:vertical;min-height:80px}
       <button class="btn btn-ghost btn-sm" onclick="quickGenerateAssignmentOfDOT()" title="Assignment of DOT — Paperstac">✍️ Assign DOT</button>
       <button class="btn btn-danger btn-sm" onclick="deleteLoan()">🗑</button>
     </div>
+    <div id="dp-title-warning" style="display:none;margin-top:10px;background:rgba(201,64,64,0.12);border:1px solid rgba(201,64,64,0.45);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.45"></div>
     <div class="dp-stats">
       <div><div class="dp-stat-label">Monthly</div><div class="dp-stat-val gold" id="dp-payment"></div></div>
       <div><div class="dp-stat-label">Balance</div><div class="dp-stat-val" id="dp-balance"></div></div>
@@ -1013,6 +1038,7 @@ textarea.form-input{resize:vertical;min-height:80px}
 <!-- TOAST -->
 <div class="toast" id="toastEl"></div>
 
+<script src="assignment-merge.js"></script>
 <script>
 // ============================================================
 // SUPABASE CONFIG
@@ -1548,10 +1574,12 @@ async function dbUpdateVaultFile(id, updates) {
 async function dbSaveSettings(data) {
   const row = { ...data, user_id: currentUser.id, updated_at: new Date().toISOString() };
   if (APP.settings?.id) {
-    const { data: d } = await sb.from('user_settings').update(row).eq('id', APP.settings.id).select().single();
+    const { data: d, error } = await sb.from('user_settings').update(row).eq('id', APP.settings.id).select().single();
+    if (error) { console.error('dbSaveSettings error:', error); showToast('Save failed: ' + error.message, 'error'); return null; }
     return d;
   } else {
-    const { data: d } = await sb.from('user_settings').insert(row).select().single();
+    const { data: d, error } = await sb.from('user_settings').insert(row).select().single();
+    if (error) { console.error('dbSaveSettings error:', error); showToast('Save failed: ' + error.message, 'error'); return null; }
     return d;
   }
 }
@@ -1881,6 +1909,19 @@ function openLoanModal(editId) {
     document.getElementById('f-lng').value = l.lng || '';
     document.getElementById('f-lot').value = l.lot_number || '';
     document.getElementById('f-legaldesc').value = l.legal_desc||'';
+    document.getElementById('f-titled-owner').value = l.titled_owner||'';
+    document.getElementById('f-dot-date').value = l.dot_date||'';
+    document.getElementById('f-recording-date').value = l.recording_date||'';
+    document.getElementById('f-instrument').value = l.instrument_number||'';
+    document.getElementById('f-recording-book').value = l.recording_book||'';
+    document.getElementById('f-recording-page').value = l.recording_page||'';
+    document.getElementById('f-notary-state').value = l.notary_state||'';
+    document.getElementById('f-notary-county').value = l.notary_county||'';
+    document.getElementById('f-notary-date').value = l.notary_date||'';
+    document.getElementById('f-notary-name').value = l.notary_name||'';
+    document.getElementById('f-notary-commission-number').value = l.notary_commission_number||'';
+    document.getElementById('f-notary-commission-county').value = l.notary_commission_county||'';
+    document.getElementById('f-notary-expires').value = l.notary_commission_expires||'';
     document.getElementById('f-saleprice').value = l.sale_price||'';
     document.getElementById('f-down').value = l.down_payment||'';
     document.getElementById('f-loanamt').value = l.loan_amount||'';
@@ -1923,9 +1964,22 @@ function openLoanModal(editId) {
   updateDateWritten();
   syncFirstPay();
   updateFirstPayWritten();
+  refreshTitleWarning();
   // Existing loans open read-only; new loans open editable
   setLoanFormEditable(!editId);
   openModal('loanModal');
+}
+
+function refreshTitleWarning() {
+  const msg = AssignmentMerge.titleMismatchWarning({
+    borrower: document.getElementById('f-borrower').value,
+    buyer_company: document.getElementById('f-buyer-company').value,
+    titled_owner: document.getElementById('f-titled-owner').value,
+  });
+  const el = document.getElementById('f-title-warning');
+  if (!el) return;
+  el.textContent = msg;
+  el.style.display = msg ? '' : 'none';
 }
 
 function setLoanFormEditable(editable) {
@@ -1948,9 +2002,11 @@ function enableLoanEdit() {
 }
 
 function clearLoanForm() {
-  ['f-borrower','f-seller','f-seller-phone','f-seller-address','f-price-paid','f-buyer-company','f-buyer-address','f-phone','f-email','f-ssn','f-buyer-state','f-buyer-county','f-state','f-county','f-parcel','f-acreage','f-address','f-legaldesc',
+  ['f-borrower','f-seller','f-seller-phone','f-seller-address','f-price-paid','f-buyer-company','f-buyer-address','f-phone','f-email','f-ssn','f-buyer-state','f-buyer-county','f-state','f-county','f-parcel','f-acreage','f-address','f-legaldesc','f-titled-owner',
    'f-saleprice','f-down','f-loanamt','f-rate','f-origdate','f-firstpay','f-investor','f-inv-contact',
-   'f-inv-date','f-inv-price','f-nb-name','f-nb-business','f-nb-phone','f-nb-email','f-nb-address','f-loan-servicer','f-loan-servicer-web','f-notes']
+   'f-inv-date','f-inv-price','f-nb-name','f-nb-business','f-nb-phone','f-nb-email','f-nb-address','f-loan-servicer','f-loan-servicer-web','f-notes',
+   'f-dot-date','f-recording-date','f-instrument','f-recording-book','f-recording-page',
+   'f-notary-state','f-notary-county','f-notary-date','f-notary-name','f-notary-commission-number','f-notary-commission-county','f-notary-expires']
   .forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
   document.getElementById('f-term').value = '30';
   document.getElementById('f-balloon').value = '';
@@ -2139,6 +2195,22 @@ async function saveLoan() {
   if (!borrower) return showToast('⚠️ Buyer name required', 'error');
   if (!loanAmount || isNaN(loanAmount)) return showToast('⚠️ Loan amount required', 'error');
   if (!rate || isNaN(rate)) return showToast('⚠️ Interest rate required', 'error');
+  const assignmentError = AssignmentMerge.assignmentInputError({
+    dot_date: document.getElementById('f-dot-date').value,
+    recording_date: document.getElementById('f-recording-date').value,
+    instrument_number: document.getElementById('f-instrument').value,
+    recording_book: document.getElementById('f-recording-book').value,
+    recording_page: document.getElementById('f-recording-page').value,
+    notary_date: document.getElementById('f-notary-date').value,
+    notary_state: document.getElementById('f-notary-state').value,
+    notary_county: document.getElementById('f-notary-county').value,
+    notary_name: document.getElementById('f-notary-name').value,
+    notary_commission_number: document.getElementById('f-notary-commission-number').value,
+    notary_commission_county: document.getElementById('f-notary-commission-county').value,
+    notary_commission_expires: document.getElementById('f-notary-expires').value,
+    titled_owner: document.getElementById('f-titled-owner').value,
+  });
+  if (assignmentError) return showToast('⚠️ ' + assignmentError, 'error');
   // Origination date is no longer required: it is blank until the deed of trust
   // package is generated, which sets it (see setOriginationFromDocuments).
   const data = {
@@ -2163,6 +2235,19 @@ async function saveLoan() {
     lot_number: document.getElementById('f-lot').value.trim() || null,
     address: document.getElementById('f-address').value,
     legal_desc: document.getElementById('f-legaldesc').value.trim(),
+    titled_owner: document.getElementById('f-titled-owner').value.trim() || null,
+    dot_date: document.getElementById('f-dot-date').value || null,
+    recording_date: document.getElementById('f-recording-date').value || null,
+    instrument_number: document.getElementById('f-instrument').value.trim() || null,
+    recording_book: document.getElementById('f-recording-book').value.trim() || null,
+    recording_page: document.getElementById('f-recording-page').value.trim() || null,
+    notary_state: document.getElementById('f-notary-state').value.trim() || null,
+    notary_county: document.getElementById('f-notary-county').value.trim() || null,
+    notary_date: document.getElementById('f-notary-date').value || null,
+    notary_name: document.getElementById('f-notary-name').value.trim() || null,
+    notary_commission_number: document.getElementById('f-notary-commission-number').value.trim() || null,
+    notary_commission_county: document.getElementById('f-notary-commission-county').value.trim() || null,
+    notary_commission_expires: document.getElementById('f-notary-expires').value || null,
     sale_price: parseFloat(document.getElementById('f-saleprice').value)||loanAmount,
     down_payment: parseFloat(document.getElementById('f-down').value)||0,
     term: parseInt(document.getElementById('f-term').value),
@@ -2448,6 +2533,8 @@ async function openWrapPdf(path) {
 // Detail view for a wraparound (secondary buyer) note — shows THAT buyer's info,
 // with a link back to the underlying note it wraps.
 function openWrapDetail(w) {
+  const wrapTitleWarning = document.getElementById('dp-title-warning');
+  if (wrapTitleWarning) { wrapTitleWarning.textContent = ''; wrapTitleWarning.style.display = 'none'; }
   currentLoanId = w.id;
   const u = loans.find(x => x.id === w.wrap_of_loan_id);
   const hasTerms = !!(parseFloat(w.rate) && parseInt(w.term));
@@ -2511,6 +2598,10 @@ function openDetail(id) {
   document.getElementById('dp-payment').textContent = fmtD(pmt);
   document.getElementById('dp-balance').textContent = fmt(bal);
   document.getElementById('dp-rate').textContent = l.rate + '%';
+  const titleWarning = document.getElementById('dp-title-warning');
+  const titleWarningText = AssignmentMerge.titleMismatchWarning(l);
+  titleWarning.textContent = titleWarningText;
+  titleWarning.style.display = titleWarningText ? '' : 'none';
   document.getElementById('dp-fields').innerHTML = [
     ['Original Amount', fmt(l.loan_amount), 'gold mono'],
     ['Sale Price', fmt(l.sale_price||0), 'mono'],
@@ -4037,6 +4128,10 @@ function ordinal(n) {
 function openSettingsModal() {
   const s = APP.settings || {};
   document.getElementById('set-company').value = s.company_name || '';
+  document.getElementById('set-first').value = s.first_name || '';
+  document.getElementById('set-last').value = s.last_name || '';
+  document.getElementById('set-signer-title').value = s.signer_title || '';
+  document.getElementById('set-entity-type').value = s.assignor_entity_type || '';
   document.getElementById('set-address').value = s.company_address || '';
   document.getElementById('set-phone').value = s.company_phone || '';
   document.getElementById('set-email').value = s.company_email || '';
@@ -4069,6 +4164,10 @@ async function saveSettings() {
   }
   const data = {
     company_name: document.getElementById('set-company').value.trim(),
+    first_name: document.getElementById('set-first').value.trim(),
+    last_name: document.getElementById('set-last').value.trim(),
+    signer_title: document.getElementById('set-signer-title').value.trim(),
+    assignor_entity_type: document.getElementById('set-entity-type').value.trim(),
     company_address: document.getElementById('set-address').value.trim(),
     company_phone: document.getElementById('set-phone').value.trim(),
     company_email: document.getElementById('set-email').value.trim(),
@@ -4077,8 +4176,12 @@ async function saveSettings() {
     late_fee_amount: parseFloat(document.getElementById('set-latefee').value) || 25,
     grace_period_days: parseInt(document.getElementById('set-grace').value) || 15,
   };
+  const settingsError = AssignmentMerge.assignmentInputError(data);
+  if (settingsError) return showToast('⚠️ ' + settingsError, 'error');
   showToast('Saving…');
-  APP.settings = await dbSaveSettings(data);
+  const savedSettings = await dbSaveSettings(data);
+  if (!savedSettings) return;
+  APP.settings = savedSettings;
   closeModal('settingsModal');
   showToast('✅ Settings saved!', 'success');
 }
@@ -4478,11 +4581,11 @@ function buildMergeData(loan) {
     price_paid_words: numberToWords(loan.price_paid),
     // Property
     property_state: loan.property_state || '', county: loan.county || '', parcel: loan.parcel || '',
-    address: loan.address || '', legal_desc: loan.legal_desc || '',
+    address: loan.address || '', legal_desc: AssignmentMerge.cleanLegalDescription(loan.legal_desc, loan.parcel, loan.acreage),
     // Loan Terms
     sale_price: fmtNum(loan.sale_price), sale_price_fmt: fmt(loan.sale_price || 0),
     sale_price_words: numberToWords(loan.sale_price),
-    loan_amount: fmtNum(loan.loan_amount), loan_amount_fmt: fmt(loan.loan_amount || 0),
+    loan_amount: fmtNum(loan.loan_amount), loan_amount_fmt: AssignmentMerge.formatCurrencyCents(loan.loan_amount || 0),
     loan_amount_words: numberToWords(loan.loan_amount),
     down_payment: fmtNum(loan.down_payment), down_payment_fmt: fmt(loan.down_payment || 0),
     down_payment_words: numberToWords(loan.down_payment),
@@ -4498,7 +4601,7 @@ function buildMergeData(loan) {
     notes: loan.notes || '',
     // Investor / Note Buyer
     investor: loan.investor || '', inv_contact: loan.inv_contact || '',
-    inv_date: fmtDate(loan.inv_date), inv_price: fmtNum(loan.inv_price),
+    inv_date: AssignmentMerge.formatMergeDate(loan.inv_date), inv_price: fmtNum(loan.inv_price),
     inv_price_fmt: fmt(loan.inv_price || 0),
     inv_price_words: numberToWords(loan.inv_price),
     nb_name: loan.nb_name || '', nb_business: loan.nb_business || '',
@@ -4524,6 +4627,8 @@ function buildMergeData(loan) {
     today_long: today.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
     // Account
     account_number: loan.parcel || loan.id?.slice(0,8).toUpperCase() || '',
+    // Rev1 Assignment of DOT names. Assignor stays the company on file.
+    ...AssignmentMerge.buildAssignmentFields(loan, s, { today }),
   };
 }
 
@@ -4643,12 +4748,13 @@ async function quickGenerateAssignmentOfDOT() {
   if (!loanId) return showToast('No loan selected', 'error');
   const loan = loans.find(l => l.id === loanId);
   if (!loan) return showToast('Loan not found', 'error');
-  // Find the Assignment of DOT template by name (matches "assignment-of-dot-PAPERSTAC...")
-  const template = vaultFiles.find(f =>
-    f.cat_id === 'template' && /assignment.*dot/i.test(f.name)
-  );
+  // Newest Assignment_of_DOT template. Older copies stay in the library.
+  // vault_files has created_at and no updated_at or version column.
+  const template = AssignmentMerge.selectNewestAssignmentTemplate(vaultFiles);
   if (!template) return showToast('No Assignment of DOT template found. Upload one under Templates first.', 'error');
-  showToast('Generating Assignment of DOT…');
+  const titleWarning = AssignmentMerge.titleMismatchWarning(loan);
+  if (titleWarning && !confirm(titleWarning + '\n\nGenerate the assignment anyway? The buyer name will not be changed.')) return;
+  showToast('Generating Assignment of DOT from ' + template.name + '…');
   try {
     if (!template.data) {
       const { data: full, error: fetchErr } = await sb.from('vault_files').select('data').eq('id', template.id).single();
@@ -5100,13 +5206,17 @@ const MERGE_FIELDS = [
     ['{price_paid_words}', 'Price paid (written out)'],
   ]},
   { section: 'Property', fields: [
-    ['{address}', 'Property address'], ['{property_state}', 'State'], ['{county}', 'County'], ['{parcel}', 'Parcel number'],
-    ['{legal_desc}', 'Legal description'],
+    ['{address}', 'Property address'], ['{property_address}', 'Property address (same, assignment template)'],
+    ['{property_state}', 'State'], ['{property_city}', 'City, split from the address'], ['{property_zip}', 'ZIP, split from the address'],
+    ['{county}', 'County'], ['{parcel}', 'Parcel number'], ['{parcel_number}', 'Parcel number (assignment template)'],
+    ['{legal_desc}', 'Legal description, with a leading period and Acreage: 0 removed'],
+    ['{legal_description}', 'Legal description for the assignment (same cleaned text)'],
   ]},
   { section: 'Loan Terms', fields: [
     ['{sale_price}', 'Sale price (digits)'], ['{sale_price_fmt}', 'Sale price ($)'],
     ['{sale_price_words}', 'Sale price (written out)'],
-    ['{loan_amount}', 'Loan amount (digits)'], ['{loan_amount_fmt}', 'Loan amount ($)'],
+    ['{loan_amount}', 'Loan amount (digits)'], ['{loan_amount_fmt}', 'Loan amount ($ and cents)'],
+    ['{original_principal_amount}', 'Original principal ($ and cents)'],
     ['{loan_amount_words}', 'Loan amount (written out)'],
     ['{down_payment}', 'Down payment (digits)'], ['{down_payment_fmt}', 'Down payment ($)'],
     ['{down_payment_words}', 'Down payment (written out)'],
@@ -5138,7 +5248,8 @@ const MERGE_FIELDS = [
   ]},
   { section: 'Investor / Note Buyer', fields: [
     ['{investor}', 'Investor name'], ['{inv_contact}', 'Investor contact'],
-    ['{inv_date}', 'Assignment date'], ['{inv_price}', 'Purchase price (digits)'], ['{inv_price_fmt}', 'Purchase price ($)'],
+    ['{inv_date}', 'Assignment date (blank when empty)'], ['{effective_date}', 'Assignment effective date (blank when empty)'],
+    ['{inv_price}', 'Purchase price (digits)'], ['{inv_price_fmt}', 'Purchase price ($)'],
     ['{inv_price_words}', 'Purchase price (written out)'],
     ['{nb_name}', 'Note buyer name'], ['{nb_business}', 'Business name'],
     ['{nb_phone}', 'Phone'], ['{nb_email}', 'Email'], ['{nb_address}', 'Address'],
@@ -5150,6 +5261,39 @@ const MERGE_FIELDS = [
   ]},
   { section: 'Dates', fields: [
     ['{today}', 'Today (short format)'], ['{today_long}', 'Today (full format)'],
+    ['{prepared_date}', 'Date the assignment was generated'],
+  ]},
+  { section: 'Assignment of Deed of Trust', fields: [
+    ['{preparer_name}', 'Preparer name (company)'],
+    ['{preparer_address_line1}', 'Preparer street'],
+    ['{preparer_city_state_zip}', 'Preparer city, state, ZIP'],
+    ['{return_to_name}', 'After-recording return-to name'],
+    ['{return_to_address_line1}', 'Return-to street'],
+    ['{return_to_city_state_zip}', 'Return-to city, state, ZIP'],
+    ['{loan_number}', 'Loan number (parcel number)'],
+    ['{assignor_name}', 'Assignor (company name; who this is stays unchanged)'],
+    ['{assignor_entity_type}', 'Assignor entity type, from company settings'],
+    ['{assignor_address}', 'Assignor address (company address)'],
+    ['{assignee_name}', 'Assignee name'],
+    ['{assignee_address}', 'Assignee address'],
+    ['{dot_date}', 'Deed of trust date'],
+    ['{original_borrower_name}', 'DOT grantor (buyer name, not renamed)'],
+    ['{original_beneficiary_name}', 'Original beneficiary (company name)'],
+    ['{recording_date}', 'DOT recording date'],
+    ['{instrument_number}', 'DOT instrument number'],
+    ['{recording_book}', 'Recording book, or N/A'],
+    ['{recording_page}', 'Recording page, or N/A'],
+    ['{recording_county}', 'County, uppercase'],
+    ['{signer_name}', 'Signer name (settings first and last)'],
+    ['{signer_title}', 'Signer title (company settings)'],
+    ['{notary_state}', 'Notary state'],
+    ['{notary_county}', 'Notary county'],
+    ['{notary_day}', 'Notary day, such as 1st'],
+    ['{notary_month_year}', 'Notary month and year'],
+    ['{notary_name}', 'Notary printed name'],
+    ['{notary_commission_number}', 'Notary commission number'],
+    ['{notary_commission_county}', 'County of the notary commission'],
+    ['{notary_commission_expires}', 'Notary commission expiration'],
   ]},
 ];
 

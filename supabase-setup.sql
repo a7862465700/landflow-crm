@@ -138,3 +138,23 @@ create policy "Users delete own vault files" on vault_files for delete using (au
 
 -- Phase 1: Add sort_order for stock photo ordering
 ALTER TABLE vault_files ADD COLUMN IF NOT EXISTS sort_order integer DEFAULT 0;
+
+-- Assignment of Deed of Trust. Nullable so existing loans stay valid.
+-- Dates are calendar dates, matching orig_date and inv_date. Text has no
+-- length cap here; the loan form rejects oversized or malformed values.
+alter table loans add column if not exists dot_date date;
+alter table loans add column if not exists recording_date date;
+alter table loans add column if not exists instrument_number text;
+alter table loans add column if not exists recording_book text;
+alter table loans add column if not exists recording_page text;
+alter table loans add column if not exists titled_owner text;
+alter table loans add column if not exists notary_state text;
+alter table loans add column if not exists notary_county text;
+alter table loans add column if not exists notary_date date;
+alter table loans add column if not exists notary_name text;
+alter table loans add column if not exists notary_commission_number text;
+alter table loans add column if not exists notary_commission_county text;
+alter table loans add column if not exists notary_commission_expires date;
+
+alter table user_settings add column if not exists signer_title text;
+alter table user_settings add column if not exists assignor_entity_type text;

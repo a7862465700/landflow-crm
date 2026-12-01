@@ -1,0 +1,186 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+const merge = require("../landflow/assignment-merge.js");
+
+const COSL = ". Section: 21 Township: 01S Range: 18W Acreage: 0 Lot: 2 Block: 3 City: RURAL Addition: PINOCHA SD: 180";
+
+test("effective date is a short date or blank, never a dash or Invalid Date", () => {
+  assert.equal(merge.formatMergeDate(""), "");
+  assert.equal(merge.formatMergeDate(null), "");
+  assert.equal(merge.formatMergeDate("—"), "");
+  assert.equal(merge.formatMergeDate("-"), "");
+  assert.equal(merge.formatMergeDate("not-a-date"), "");
+  assert.equal(merge.formatMergeDate("Invalid Date"), "");
+  assert.equal(merge.formatMergeDate("2026-13-40"), "");
+  assert.equal(merge.formatMergeDate("2026-02-31"), "");
+  assert.equal(merge.formatMergeDate("2026-12-01"), "Dec 1, 2026");
+  assert.equal(merge.formatMergeDate("  2026-12-01T00:00:00.000Z  "), "Dec 1, 2026");
+});
+
+test("principal amount is currency with cents", () => {
+  assert.equal(merge.formatCurrencyCents(12345), "$12,345.00");
+  assert.equal(merge.formatCurrencyCents(11550), "$11,550.00");
+  assert.equal(merge.formatCurrencyCents("11550.5"), "$11,550.50");
+  assert.equal(merge.formatCurrencyCents(""), "");
+  assert.equal(merge.formatCurrencyCents("nope"), "");
+});
+
+test("legal description drops the leading period, a parcel-only lead-in, and Acreage: 0", () => {
+  assert.equal(
+    merge.cleanLegalDescription(COSL, "57479", null),
+    "Section: 21 Township: 01S Range: 18W Lot: 2 Block: 3 City: RURAL Addition: PINOCHA SD: 180"
+  );
+  assert.equal(
+    merge.cleanLegalDescription(COSL, "57479", 0),
+    "Section: 21 Township: 01S Range: 18W Lot: 2 Block: 3 City: RURAL Addition: PINOCHA SD: 180"
+  );
+  assert.equal(
+    merge.cleanLegalDescription(COSL, "57479", 0.25),
+    "Section: 21 Township: 01S Range: 18W Lot: 2 Block: 3 City: RURAL Addition: PINOCHA SD: 180"
+  );
+  assert.equal(
+    merge.cleanLegalDescription("Section: 08 Township: 01S Range: 18W Acreage: 0.27 Lot: 21", "1", 0.27),
+    "Section: 08 Township: 01S Range: 18W Acreage: 0.27 Lot: 21"
+  );
+  const stuffed = "County of GARLAND, State of Arkansas: PARCEL 71867\n\nLot 35, Block 2, CIFUENTES Subdivision";
+  assert.equal(
+    merge.cleanLegalDescription(stuffed, "71867", null),
+    "Lot 35, Block 2, CIFUENTES Subdivision"
+  );
+  assert.equal(merge.cleanLegalDescription("57479", "57479", null), "");
+  assert.equal(merge.cleanLegalDescription("...  Section: 08 Acreage: Lot: 1", "1", null), "Section: 08 Lot: 1");
+});
+
+test("addresses split without dropping the combined line", () => {
+  const company = merge.splitPostalAddress("970 W Broadway E324 Jackson Wy 83002");
+  assert.equal(company.line1, "970 W Broadway E324");
+  assert.equal(company.city, "Jackson");
+  assert.equal(company.state, "WY");
+  assert.equal(company.zip, "83002");
+  assert.equal(company.csz, "Jackson, WY 83002");
+
+  const property = merge.splitPostalAddress("Lot 19 Halago Ln, Hot Springs Village, AR, 71909");
+  assert.equal(property.city, "Hot Springs Village");
+  assert.equal(property.state, "AR");
+  assert.equal(property.zip, "71909");
+  assert.equal(property.line1, "Lot 19 Halago Ln");
+
+  const buyer = merge.splitPostalAddress("201 RUE BEAUREGARD, STE 202, LAFAYETTE, LA 70508");
+  assert.equal(buyer.line1, "201 RUE BEAUREGARD, STE 202");
+  assert.equal(buyer.city, "LAFAYETTE");
+  assert.equal(buyer.csz, "LAFAYETTE, LA 70508");
+});
+
+test("rev1 fields come from stored data and do not rename the borrower or the assignor", () => {
+  const fields = merge.buildAssignmentFields({
+    borrower: "Michael Lazar",
+    buyer_company: "Terra Equity Holdings LLC",
+    investor: "Paper Buyer LLC",
+    nb_business: "Paper Buyer LLC",
+    nb_name: "Jane Doe",
+    nb_address: "201 RUE BEAUREGARD, STE 202, LAFAYETTE, LA 70508",
+    parcel: "57479",
+    county: "Salin",
+    address: "Block 3 Lot 2 Pinocha Ln, Hot Springs Village, AR 71909",
+    legal_desc: COSL,
+    acreage: null,
+    loan_amount: 11550,
+    inv_date: null,
+    dot_date: "2026-07-30",
+    recording_date: "bad",
+    instrument_number: "202600018461",
+    recording_book: "",
+    recording_page: "12",
+    notary_date: "2026-12-01",
+    notary_name: "Ada Notary",
+    notary_state: "Arkansas",
+    notary_county: "Garland",
+    notary_commission_number: "123",
+    notary_commission_county: "Garland",
+    notary_commission_expires: "2030-01-15",
+  }, {
+    company_name: "Hickory Street Finance LLC",
+    company_address: "970 W Broadway E324 Jackson Wy 83002",
+    first_name: "Richard",
+    last_name: "Alberty",
+    signer_title: "",
+    assignor_entity_type: "",
+  }, { today: new Date(2026, 11, 1) });
+
+  assert.equal(merge.REV1_FIELDS.length, 36);
+  for (const name of merge.REV1_FIELDS) assert.equal(Object.prototype.hasOwnProperty.call(fields, name), true, name);
+
+  assert.equal(fields.effective_date, "");
+  assert.equal(fields.prepared_date, "Dec 1, 2026");
+  assert.equal(fields.original_principal_amount, "$11,550.00");
+  assert.equal(fields.original_borrower_name, "Michael Lazar");
+  assert.equal(fields.assignor_name, "Hickory Street Finance LLC");
+  assert.equal(fields.assignor_address, "970 W Broadway E324 Jackson Wy 83002");
+  assert.equal(fields.assignor_entity_type, "");
+  assert.notEqual(fields.assignor_name, "Paper Buyer LLC");
+  assert.equal(fields.assignee_name, "Paper Buyer LLC");
+  assert.equal(fields.return_to_name, "Paper Buyer LLC");
+  assert.equal(fields.return_to_city_state_zip, "LAFAYETTE, LA 70508");
+  assert.equal(fields.preparer_city_state_zip, "Jackson, WY 83002");
+  assert.equal(fields.loan_number, "57479");
+  assert.equal(fields.parcel_number, "57479");
+  assert.equal(fields.recording_county, "SALINE");
+  assert.equal(fields.property_address, "Block 3 Lot 2 Pinocha Ln, Hot Springs Village, AR 71909");
+  assert.equal(fields.property_city, "Hot Springs Village");
+  assert.equal(fields.property_zip, "71909");
+  assert.equal(fields.legal_description.startsWith("Section: 21"), true);
+  assert.equal(fields.legal_description.includes("Acreage"), false);
+  assert.equal(fields.legal_description.includes("57479"), false);
+  assert.equal(fields.dot_date, "Jul 30, 2026");
+  assert.equal(fields.recording_date, "");
+  assert.equal(fields.instrument_number, "202600018461");
+  assert.equal(fields.recording_book, "N/A");
+  assert.equal(fields.recording_page, "12");
+  assert.equal(fields.signer_name, "Richard Alberty");
+  assert.equal(fields.signer_title, "");
+  assert.equal(fields.notary_day, "1st");
+  assert.equal(fields.notary_month_year, "December, 2026");
+  assert.equal(fields.notary_commission_expires, "Jan 15, 2030");
+  assert.equal(fields.notary_name, "Ada Notary");
+});
+
+test("Assign DOT chooses the newest template and does not drop the older one", () => {
+  const older = { cat_id: "template", name: "Assignment_of_DOT_DRAFT.docx", created_at: "2026-12-01T16:20:51.712Z" };
+  const newer = { cat_id: "template", name: "Assignment_of_DOT_DRAFT_rev1.docx", created_at: "2026-12-01T16:26:07.703Z" };
+  const generated = { cat_id: "generated", name: "Assignment_of_DOT_DRAFT_rev9.docx", created_at: "2026-12-02T00:00:00.000Z" };
+  const picked = merge.selectNewestAssignmentTemplate([older, generated, newer]);
+  assert.equal(picked, newer);
+  assert.equal(merge.selectNewestAssignmentTemplate([newer, older]).name, newer.name);
+  const tied = merge.selectNewestAssignmentTemplate([
+    { cat_id: "template", name: "Assignment_of_DOT_rev1.docx", created_at: "2026-12-01T00:00:00.000Z" },
+    { cat_id: "template", name: "Assignment_of_DOT_rev2.docx", created_at: "2026-12-01T00:00:00.000Z" },
+  ]);
+  assert.equal(tied.name, "Assignment_of_DOT_rev2.docx");
+  assert.equal(merge.selectNewestAssignmentTemplate([]), null);
+});
+
+test("a different buyer company or titled owner warns and does not rename the buyer", () => {
+  const loan = { borrower: "Michael Lazar", buyer_company: "Terra Equity Holdings LLC" };
+  const warning = merge.titleMismatchWarning(loan);
+  assert.match(warning, /Terra Equity Holdings LLC/);
+  assert.match(warning, /Michael Lazar/);
+  assert.match(warning, /not changed/);
+  assert.equal(loan.borrower, "Michael Lazar");
+  assert.equal(merge.titleMismatchWarning({ borrower: "Terra Equity Holdings LLC", buyer_company: "Terra Equity Holdings, LLC" }), "");
+  assert.equal(merge.titleMismatchWarning({ borrower: "Michael Lazar", buyer_company: "" }), "");
+  const titled = merge.titleMismatchWarning({
+    borrower: "Michael Lazar",
+    buyer_company: "Michael Lazar",
+    titled_owner: "Terra Equity Holdings LLC",
+  });
+  assert.match(titled, /^Titled owner is Terra Equity Holdings LLC/);
+});
+
+test("new assignment inputs are rejected when they are not a date or a short instrument number", () => {
+  assert.equal(merge.assignmentInputError({ dot_date: "2026-07-30", instrument_number: "2026-007770" }), "");
+  assert.match(merge.assignmentInputError({ recording_date: "July 30" }), /Recording date/);
+  assert.match(merge.assignmentInputError({ instrument_number: "2026 007770" }), /Instrument number/);
+  assert.match(merge.assignmentInputError({ signer_title: "x".repeat(81) }), /signer title/);
+  assert.equal(merge.assignmentInputError({}), "");
+});
