@@ -112,9 +112,26 @@ test("rev1 fields come from stored data and do not rename the borrower or the as
     assignor_entity_type: "a Wyoming limited liability company",
   }, { today: new Date(2026, 11, 1) });
 
-  assert.equal(merge.REV1_FIELDS.length, 34);
-  for (const name of merge.REV1_FIELDS) assert.equal(Object.prototype.hasOwnProperty.call(fields, name), true, name);
+  assert.equal(merge.REV21_FIELDS.length, 45);
+  for (const name of merge.REV21_FIELDS) {
+    const filled = Object.prototype.hasOwnProperty.call(fields, name);
+    const held = merge.LEFT_IN_TEMPLATE.indexOf(name) !== -1;
+    assert.equal(filled || held, true, name);
+    assert.equal(filled && held, false, name);
+  }
   for (const name of merge.LEFT_IN_TEMPLATE) assert.equal(fields[name], undefined, name);
+  assert.equal(fields.preparer_city_state, "Jackson, WY");
+  assert.equal(fields.preparer_zip, "83002");
+  assert.equal(fields.preparer_city_state_zip, "Jackson, WY 83002");
+  assert.equal(fields.return_to_city_state, "LAFAYETTE, LA");
+  assert.equal(fields.return_to_zip, "70508");
+  assert.equal(fields.return_to_city_state_zip, "LAFAYETTE, LA 70508");
+  assert.equal(fields.assignee_address_line1, "201 RUE BEAUREGARD, STE 202");
+  assert.equal(fields.assignee_city_state, "LAFAYETTE, LA");
+  assert.equal(fields.assignee_zip, "70508");
+  assert.equal(fields.assignee_address, "201 RUE BEAUREGARD, STE 202, LAFAYETTE, LA 70508");
+  assert.notEqual(fields.assignor_name, "Hickory Street Finance LLC");
+  assert.notEqual(fields.original_beneficiary_name, "Hickory Street Finance LLC");
 
   assert.equal(fields.effective_date, "");
   assert.equal(fields.prepared_date, "Dec 1, 2026");
@@ -139,7 +156,7 @@ test("rev1 fields come from stored data and do not rename the borrower or the as
   assert.equal(fields.dot_date, "Jul 30, 2026");
   assert.equal(fields.recording_date, "");
   assert.equal(fields.instrument_number, "202600018461");
-  assert.equal(fields.recording_book, "");
+  assert.equal(fields.recording_book, merge.BLANK_LINE);
   assert.equal(fields.recording_page, "12");
   assert.equal(fields.signer_name, "Richard Alberty");
   assert.equal(fields.notary_day, "1st");
@@ -170,6 +187,11 @@ test("Assign DOT chooses the newest template and does not drop the older one", (
     { cat_id: "template", name: "Assignment_of_DOT_DRAFT_rev1.docx", created_at: "2026-12-01T18:00:00.000Z" },
   ]);
   assert.equal(newerRev1.name, "Assignment_of_DOT_DRAFT_rev1.docx");
+  const dotted = merge.selectNewestAssignmentTemplate([
+    { cat_id: "template", name: "Assignment_of_DOT_DRAFT_rev2.docx", created_at: "2026-12-01T16:26:07.703Z" },
+    { cat_id: "template", name: "Assignment_of_DOT_DRAFT_rev2.1.docx", created_at: "2026-12-01T16:26:07.703Z" },
+  ]);
+  assert.equal(dotted.name, "Assignment_of_DOT_DRAFT_rev2.1.docx");
   assert.equal(merge.selectNewestAssignmentTemplate([]), null);
 });
 
@@ -202,14 +224,16 @@ test("an empty full legal description removes its paragraph and leaves the short
     };
   }
   const xml = "<w:document>" +
-    "<w:p><w:r><w:t>{legal_desc}</w:t></w:r></w:p>" +
-    "<w:p><w:r><w:t>{dot_</w:t></w:r><w:r><w:t>full_legal}</w:t></w:r></w:p>" +
+    "<w:p><w:r><w:t>{{legal_description}}</w:t></w:r></w:p>" +
+    "<w:p><w:r><w:t>{{dot_</w:t></w:r><w:r><w:t>full_legal}}</w:t></w:r></w:p>" +
     "<w:p><w:r><w:t>Commonly known as</w:t></w:r></w:p>" +
     "</w:document>";
   const empty = zipWith(xml);
   assert.equal(merge.omitEmptyDotFullLegal(empty, { dot_full_legal: "" }), true);
   assert.equal(empty.xml().includes("dot_full_legal"), false);
-  assert.equal(empty.xml().includes("{legal_desc}"), true);
+  assert.equal(empty.xml().includes("{{legal_description}}"), true);
+  assert.equal(merge.templateDelimiters(xml).start, "{{");
+  assert.equal(merge.templateDelimiters("<w:t>{borrower}</w:t>").start, "{");
   assert.equal(empty.xml().includes("Commonly known as"), true);
   assert.equal((empty.xml().match(/<w:p\b/g) || []).length, 2);
   const kept = zipWith(xml);

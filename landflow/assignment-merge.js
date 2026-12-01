@@ -136,30 +136,40 @@
     return c.replace(/^salin$/i, 'Saline').toUpperCase();
   }
 
-  // Empty book and page stay blank so the template's underscore line remains.
+  // Empty book and page print an underscore line. A stored value replaces it.
+  const BLANK_LINE = '____________________';
   function bookOrPage(value) {
-    return text(value);
+    return text(value) || BLANK_LINE;
   }
 
-  // Drop a paragraph whose only text is {dot_full_legal} when that value is empty,
-  // so the short legal description is not followed by a blank line.
+  function paragraphText(para) {
+    return para
+      .replace(/<[^>]+>/g, '')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/\s+/g, '');
+  }
+
+  // Drop a paragraph whose only text is {dot_full_legal} or {{dot_full_legal}}
+  // when that value is empty, so the short legal description has no blank line under it.
   function omitEmptyDotFullLegal(zip, data) {
     if (!zip || text(data && data.dot_full_legal)) return false;
     const entry = zip.file('word/document.xml');
     if (!entry || !entry.asText) return false;
     const xml = entry.asText();
     const next = xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, function (para) {
-      const visible = para
-        .replace(/<[^>]+>/g, '')
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/\s+/g, '');
-      return visible === '{dot_full_legal}' ? '' : para;
+      return /^\{\{?dot_full_legal\}?\}$/.test(paragraphText(para)) ? '' : para;
     });
     if (next === xml) return false;
     zip.file('word/document.xml', next);
     return true;
+  }
+
+  // Rev2.1 templates use {{field}}. Older LandFlow templates use {field}.
+  function templateDelimiters(xml) {
+    if (/\{\{[A-Za-z0-9_]+\}\}/.test(xml || '')) return { start: '{{', end: '}}' };
+    return { start: '{', end: '}' };
   }
 
   // PostgREST / Postgres names the missing column when a migration has not run.
@@ -225,14 +235,26 @@
       const t = Date.parse(raw);
       return Number.isFinite(t) ? t : 0;
     }
-    function rev(file) {
-      const match = /(?:^|[_\s-])rev(?:ision)?[_\s-]*(\d+)/i.exec(file.name || '');
-      return match ? Number(match[1]) : 0;
+    // rev2.1 is newer than rev2, and rev10 is newer than rev2. Missing parts are 0.
+    function revParts(file) {
+      const match = /(?:^|[_\s-])rev(?:ision)?[_\s-]*(\d+(?:\.\d+)*)/i.exec(file.name || '');
+      if (!match) return [0];
+      return match[1].split('.').map(function (part) { return Number(part) || 0; });
+    }
+    function compareRev(a, b) {
+      const left = revParts(a);
+      const right = revParts(b);
+      const width = Math.max(left.length, right.length);
+      for (let i = 0; i < width; i++) {
+        const diff = (right[i] || 0) - (left[i] || 0);
+        if (diff) return diff;
+      }
+      return 0;
     }
     matches.sort(function (a, b) {
       const byDate = stamp(b) - stamp(a);
       if (byDate) return byDate;
-      return rev(b) - rev(a);
+      return compareRev(a, b);
     });
     return matches[0] || null;
   }
@@ -279,12 +301,18 @@
     return '';
   }
 
-  // These stay out of the merge. Rev2 prints them as bracketed text or underscores
-  // until the owner confirms a source. Filling them would replace that text.
+  // The owner has not confirmed these. They are not taken from company settings.
+  // The generator leaves the template's own tag in place.
   const LEFT_IN_TEMPLATE = [
-    'assignor_name', 'assignor_address', 'assignor_entity_type',
+    'assignor_name', 'assignor_entity_type', 'assignor_address',
+    'assignor_address_line1', 'assignor_city_state', 'assignor_zip',
     'signer_title', 'original_beneficiary_name',
   ];
+
+  function cityState(parts) {
+    if (parts.city && parts.state) return parts.city + ', ' + parts.state;
+    return parts.city || parts.state || '';
+  }
 
   // note_date and dot_date are the instrument dates. orig_date is only the day
   // the purchase package was generated, so neither date may fall back to it.
@@ -299,18 +327,28 @@
     const legal = cleanLegalDescription(row.legal_desc, row.parcel, row.acreage);
     const principal = formatCurrencyCents(row.loan_amount || 0);
     const parcel = text(row.parcel);
+    const assigneeName = text(row.investor) || text(row.nb_business) || text(row.nb_name);
     return {
       preparer_name: text(company.company_name),
       preparer_address_line1: preparer.line1 || text(company.company_address),
+      preparer_city_state: cityState(preparer),
+      preparer_zip: preparer.zip,
+      // Older assignment templates used one combined city/state/ZIP field.
       preparer_city_state_zip: preparer.csz,
-      return_to_name: text(row.investor) || text(row.nb_business) || text(row.nb_name),
+      return_to_name: assigneeName,
       return_to_address_line1: assigneeAddress.line1 || text(row.nb_address),
+      return_to_city_state: cityState(assigneeAddress),
+      return_to_zip: assigneeAddress.zip,
       return_to_city_state_zip: assigneeAddress.csz,
       loan_number: parcel,
       parcel_number: parcel,
       effective_date: formatMergeDate(row.inv_date),
       prepared_date: formatMergeDate(today),
-      assignee_name: text(row.investor) || text(row.nb_business) || text(row.nb_name),
+      assignee_name: assigneeName,
+      assignee_address_line1: assigneeAddress.line1 || text(row.nb_address),
+      assignee_city_state: cityState(assigneeAddress),
+      assignee_zip: assigneeAddress.zip,
+      // Older templates put the whole assignee address in one field.
       assignee_address: text(row.nb_address),
       dot_date: formatMergeDate(row.dot_date),
       note_date: formatMergeDate(row.note_date),
@@ -339,24 +377,28 @@
     };
   }
 
-  const REV1_FIELDS = [
-    'preparer_name', 'preparer_address_line1', 'preparer_city_state_zip',
-    'return_to_name', 'return_to_address_line1', 'return_to_city_state_zip',
+  // Names in the rev2.1 template, in document order. Unconfirmed ones are listed
+  // in LEFT_IN_TEMPLATE and are not given a value.
+  const REV21_FIELDS = [
+    'preparer_name', 'preparer_address_line1', 'preparer_city_state', 'preparer_zip',
+    'return_to_name', 'return_to_address_line1', 'return_to_city_state', 'return_to_zip',
     'loan_number', 'parcel_number', 'effective_date', 'prepared_date',
-    'assignee_name', 'assignee_address', 'dot_date', 'note_date', 'dot_trustee_name',
-    'dot_full_legal', 'original_principal_amount',
-    'original_borrower_name', 'recording_date',
-    'instrument_number', 'recording_book', 'recording_page', 'recording_county',
-    'property_address', 'legal_description', 'signer_name',
-    'notary_state', 'notary_county', 'notary_day', 'notary_month_year',
-    'notary_name', 'notary_commission_number', 'notary_commission_county',
-    'notary_commission_expires',
+    'assignor_name', 'assignor_entity_type', 'assignor_address_line1', 'assignor_city_state', 'assignor_zip',
+    'assignee_name', 'assignee_address_line1', 'assignee_city_state', 'assignee_zip',
+    'dot_date', 'original_borrower_name', 'dot_trustee_name', 'original_beneficiary_name',
+    'recording_date', 'instrument_number', 'recording_book', 'recording_page', 'recording_county',
+    'note_date', 'original_principal_amount', 'legal_description', 'dot_full_legal', 'property_address',
+    'signer_name', 'signer_title',
+    'notary_state', 'notary_county', 'notary_day', 'notary_month_year', 'notary_name',
+    'notary_commission_number', 'notary_commission_county', 'notary_commission_expires',
   ];
 
   return {
-    REV1_FIELDS: REV1_FIELDS,
+    REV21_FIELDS: REV21_FIELDS,
+    BLANK_LINE: BLANK_LINE,
     LEFT_IN_TEMPLATE: LEFT_IN_TEMPLATE,
     omitEmptyDotFullLegal: omitEmptyDotFullLegal,
+    templateDelimiters: templateDelimiters,
     unknownColumnName: unknownColumnName,
     formatMergeDate: formatMergeDate,
     formatCurrencyCents: formatCurrencyCents,

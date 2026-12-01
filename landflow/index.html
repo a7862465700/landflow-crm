@@ -4679,12 +4679,23 @@ function buildMergeData(loan) {
 // Helper: get template file as Uint8Array (supports both storage and legacy base64)
 function compileTemplate(bytes, data) {
   const zip = new PizZip(bytes.buffer);
-  // An empty {dot_full_legal} paragraph is removed before the tags are filled,
+  // An empty dot_full_legal paragraph is removed before the tags are filled,
   // so it does not leave a blank line under the short legal description.
   AssignmentMerge.omitEmptyDotFullLegal(zip, data || {});
+  const entry = zip.file('word/document.xml');
+  const delimiters = AssignmentMerge.templateDelimiters(entry ? entry.asText() : '');
   return new window.docxtemplater(zip, {
     paragraphLoop: true, linebreaks: true,
-    nullGetter: () => '',
+    delimiters: delimiters,
+    // Unconfirmed assignor, signer title, and original beneficiary tags stay
+    // in the document. Every other empty tag becomes blank.
+    nullGetter: function (part) {
+      const name = part && part.value;
+      if (name && AssignmentMerge.LEFT_IN_TEMPLATE.indexOf(name) !== -1) {
+        return delimiters.start + name + delimiters.end;
+      }
+      return '';
+    },
     errorLogging: false,
   });
 }
@@ -5305,16 +5316,25 @@ const MERGE_FIELDS = [
   { section: 'Assignment of Deed of Trust', fields: [
     ['{preparer_name}', 'Preparer name (company)'],
     ['{preparer_address_line1}', 'Preparer street'],
-    ['{preparer_city_state_zip}', 'Preparer city, state, ZIP'],
-    ['{return_to_name}', 'After-recording return-to name'],
+    ['{preparer_city_state}', 'Preparer city, state'],
+    ['{preparer_zip}', 'Preparer ZIP'],
+    ['{preparer_city_state_zip}', 'Older templates: preparer city, state, and ZIP together'],
+    ['{return_to_name}', 'After-recording return-to name (same as the assignee)'],
     ['{return_to_address_line1}', 'Return-to street'],
-    ['{return_to_city_state_zip}', 'Return-to city, state, ZIP'],
+    ['{return_to_city_state}', 'Return-to city, state'],
+    ['{return_to_zip}', 'Return-to ZIP'],
+    ['{return_to_city_state_zip}', 'Older templates: return-to city, state, and ZIP together'],
     ['{loan_number}', 'Loan number (parcel number)'],
-    ['{assignor_name}', 'Not filled — the template keeps its bracketed assignor name'],
-    ['{assignor_entity_type}', 'Not filled — the template keeps its bracketed entity type'],
-    ['{assignor_address}', 'Not filled — the template keeps its bracketed assignor address'],
+    ['{assignor_name}', 'Not filled — the template keeps this placeholder'],
+    ['{assignor_entity_type}', 'Not filled — the template keeps this placeholder'],
+    ['{assignor_address_line1}', 'Not filled — the template keeps this placeholder'],
+    ['{assignor_city_state}', 'Not filled — the template keeps this placeholder'],
+    ['{assignor_zip}', 'Not filled — the template keeps this placeholder'],
     ['{assignee_name}', 'Assignee name'],
-    ['{assignee_address}', 'Assignee address'],
+    ['{assignee_address_line1}', 'Assignee street'],
+    ['{assignee_city_state}', 'Assignee city, state'],
+    ['{assignee_zip}', 'Assignee ZIP'],
+    ['{assignee_address}', 'Older templates: whole assignee address'],
     ['{dot_date}', 'Deed of trust date (never the package generation date)'],
     ['{note_date}', 'Promissory note date (never the package generation date)'],
     ['{dot_trustee_name}', 'DOT trustee (blank leaves the underscore line)'],
