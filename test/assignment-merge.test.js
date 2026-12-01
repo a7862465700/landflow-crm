@@ -52,6 +52,51 @@ test("legal description drops the leading period, a parcel-only lead-in, and Acr
   assert.equal(merge.cleanLegalDescription("...  Section: 08 Acreage: Lot: 1", "1", null), "Section: 08 Lot: 1");
 });
 
+test("address splits keep ZIP+4, a 5-digit ZIP, and give up on a line with no city", () => {
+  const plus4 = merge.splitPostalAddress("43260 GARFIELD RD STE 280, CLINTON TWP, MI 48038-7415");
+  assert.equal(plus4.line1, "43260 GARFIELD RD STE 280");
+  assert.equal(plus4.city, "CLINTON TWP");
+  assert.equal(plus4.state, "MI");
+  assert.equal(plus4.zip, "48038-7415");
+  assert.equal(plus4.csz, "CLINTON TWP, MI 48038-7415");
+
+  const five = merge.splitPostalAddress("Lot 19 Halago Ln, Hot Springs Village, AR 71909");
+  assert.equal(five.line1, "Lot 19 Halago Ln");
+  assert.equal(five.city, "Hot Springs Village");
+  assert.equal(five.state, "AR");
+  assert.equal(five.zip, "71909");
+  assert.equal(five.csz, "Hot Springs Village, AR 71909");
+
+  const raw = "970 W Broadway Suite E324";
+  const failed = merge.splitPostalAddress(raw);
+  assert.equal(failed.line1, raw);
+  assert.equal(failed.city, "");
+  assert.equal(failed.state, "");
+  assert.equal(failed.zip, "");
+  assert.equal(failed.csz, "");
+
+  const fields = merge.buildAssignmentFields({
+    nb_address: raw,
+    investor: "Paper Buyer LLC",
+  }, {
+    company_address: raw,
+    company_name: "Hickory Street Finance LLC",
+    assignor_entity_type: "a Wyoming limited liability company",
+  });
+  assert.equal(fields.preparer_address_line1, raw);
+  assert.equal(fields.preparer_city_state, "");
+  assert.equal(fields.preparer_zip, "");
+  assert.equal(fields.return_to_address_line1, raw);
+  assert.equal(fields.return_to_city_state, "");
+  assert.equal(fields.return_to_zip, "");
+  assert.equal(fields.assignee_address_line1, raw);
+  assert.equal(fields.assignee_city_state, "");
+  assert.equal(fields.assignee_zip, "");
+  for (const name of ["assignor_name", "assignor_entity_type", "assignor_address_line1", "assignor_city_state", "assignor_zip"]) {
+    assert.equal(fields[name], undefined, name);
+  }
+});
+
 test("addresses split without dropping the combined line", () => {
   const company = merge.splitPostalAddress("970 W Broadway E324 Jackson Wy 83002");
   assert.equal(company.line1, "970 W Broadway E324");
@@ -192,6 +237,27 @@ test("Assign DOT chooses the newest template and does not drop the older one", (
     { cat_id: "template", name: "Assignment_of_DOT_DRAFT_rev2.1.docx", created_at: "2026-12-01T16:26:07.703Z" },
   ]);
   assert.equal(dotted.name, "Assignment_of_DOT_DRAFT_rev2.1.docx");
+  const sameTime = "2026-12-01T16:26:07.703Z";
+  const card = (rev) => ({
+    cat_id: "template",
+    name: "Assignment_of_DOT_DRAFT_" + rev + ".docx",
+    created_at: sameTime,
+  });
+  assert.equal(
+    merge.selectNewestAssignmentTemplate([card("rev1"), card("rev2"), card("rev2.1")]).name,
+    "Assignment_of_DOT_DRAFT_rev2.1.docx"
+  );
+  assert.equal(
+    merge.selectNewestAssignmentTemplate([card("rev2"), card("rev1")]).name,
+    "Assignment_of_DOT_DRAFT_rev2.docx"
+  );
+  assert.equal(
+    merge.selectNewestAssignmentTemplate([
+      { cat_id: "template", name: "Assignment_of_DOT_rev2.docx", created_at: sameTime },
+      { cat_id: "template", name: "Assignment_of_DOT_rev10.docx", created_at: sameTime },
+    ]).name,
+    "Assignment_of_DOT_rev10.docx"
+  );
   assert.equal(merge.selectNewestAssignmentTemplate([]), null);
 });
 

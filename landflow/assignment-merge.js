@@ -84,49 +84,57 @@
     return sign + '$' + whole + '.' + parts[1];
   }
 
+  const STATE_CODES = {};
+  Object.keys(STATE_BY_NAME).forEach(function (name) { STATE_CODES[STATE_BY_NAME[name]] = true; });
+
+  // A split counts only when street, city, state, and ZIP are all found.
+  // Otherwise the whole line stays in line1 and city/state/ZIP stay blank.
   function splitPostalAddress(oneLine) {
-    const empty = { line1: '', city: '', state: '', zip: '', csz: '' };
-    let rest = text(oneLine).replace(/\s+/g, ' ');
-    if (!rest) return empty;
-    let zip = '';
-    const zipMatch = rest.match(/^(.*?)(?:[,\s]+)(\d{5}(?:-\d{4})?)$/);
-    if (zipMatch && text(zipMatch[1])) {
-      rest = zipMatch[1].replace(/[,\s]+$/, '');
-      zip = zipMatch[2];
-    }
+    const raw = text(oneLine).replace(/\s+/g, ' ');
+    const failed = { line1: raw, city: '', state: '', zip: '', csz: '' };
+    if (!raw) return { line1: '', city: '', state: '', zip: '', csz: '' };
+
+    const zipMatch = raw.match(/^(.*?)(?:[,\s]+)(\d{5}(?:-\d{4})?)$/);
+    if (!zipMatch || !text(zipMatch[1])) return failed;
+    let rest = zipMatch[1].replace(/[,\s]+$/, '');
+    const zip = zipMatch[2];
+
     let state = '';
     const two = rest.match(/^(.*?)(?:,\s*|\s+)([A-Za-z]{2})\.?$/);
-    if (two && text(two[1])) {
+    if (two && text(two[1]) && STATE_CODES[two[2].toUpperCase()]) {
       rest = two[1].replace(/[,\s]+$/, '');
       state = two[2].toUpperCase();
     } else {
       const nameMatch = rest.match(/^(.*?)(?:,\s*|\s+)([A-Za-z][A-Za-z .]+?)\.?$/);
       if (nameMatch && text(nameMatch[1])) {
-        const code = STATE_BY_NAME[nameMatch[2].toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim()];
-        if (code) {
+        const key = nameMatch[2].toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+        if (STATE_BY_NAME[key]) {
           rest = nameMatch[1].replace(/[,\s]+$/, '');
-          state = code;
+          state = STATE_BY_NAME[key];
         }
       }
     }
+    if (!state || !rest) return failed;
+
     let city = '';
-    let line1 = rest;
+    let line1 = '';
     const comma = rest.lastIndexOf(',');
-    if (comma >= 0) {
+    if (comma > 0) {
       line1 = rest.slice(0, comma).trim();
       city = rest.slice(comma + 1).trim();
-    } else if ((state || zip) && rest.includes(' ')) {
+    } else if (rest.includes(' ')) {
       const parts = rest.split(' ');
       city = parts.pop();
       line1 = parts.join(' ');
     }
-    const stateZip = [state, zip].filter(Boolean).join(' ');
+    if (!city || !line1) return failed;
+
     return {
-      line1: line1.trim(),
+      line1: line1,
       city: city,
       state: state,
       zip: zip,
-      csz: [city, stateZip].filter(Boolean).join(', '),
+      csz: city + ', ' + state + ' ' + zip,
     };
   }
 
