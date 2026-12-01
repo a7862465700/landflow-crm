@@ -2973,7 +2973,7 @@ function viewInvoice(id) {
     ${sett.company_address ? `<div>${sett.company_address}</div>` : ''}
     ${sett.company_phone ? `<div>Phone: ${fmtPhone(sett.company_phone)}</div>` : ''}
     ${sett.company_email ? `<div>Email: ${sett.company_email}</div>` : ''}
-    <div style="margin-top:8px">Mail payments to: 970 West Broadway, Suite E, 324, Jackson, Wyoming 83002</div>
+    <div style="margin-top:8px">Mail payments to: 970 W Broadway, Suite E324, Jackson, WY 83001-6402</div>
   </div>
   <div class="footer">LandFlow CRM · Seller Finance Management · Please remit payment by the due date shown above</div>
   </body></html>`);
@@ -4195,7 +4195,7 @@ function generateMonthlyStatement(loanId) {
       </div>
       <div style="margin-top:8px;font-size:12px"><strong>Amount Enclosed: $</strong> ______________</div>
       ${s.company_name ? `<div style="margin-top:12px;font-size:11px;color:#666">Make payable to: <strong>${s.company_name}</strong></div>` : ''}
-      <div style="font-size:11px;color:#666">Mail to: 970 West Broadway, Suite E, 324, Jackson, Wyoming 83002</div>
+      <div style="font-size:11px;color:#666">Mail to: 970 W Broadway, Suite E324, Jackson, WY 83001-6402</div>
       ${s.company_phone ? `<div style="font-size:11px;color:#666">Phone: ${fmtPhone(s.company_phone)}</div>` : ''}
       ${s.company_email ? `<div style="font-size:11px;color:#666">Email: ${s.company_email}</div>` : ''}
     </div>`;
@@ -4518,7 +4518,7 @@ function buildMergeData(loan) {
     // Company / Lender
     company_name: s.company_name || '', company_address: s.company_address || '',
     company_phone: fmtPhone(s.company_phone) || '', company_email: s.company_email || '',
-    mailing_address: '970 West Broadway, Suite E, 324, Jackson, Wyoming 83002',
+    mailing_address: '970 W Broadway, Suite E324, Jackson, WY 83001-6402',
     // Dates
     today: fmtDate(today.toISOString()),
     today_long: today.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
