@@ -722,10 +722,13 @@ textarea.form-input{resize:vertical;min-height:80px}
       <div class="form-section" style="margin-top:16px">📜 Deed of Trust recording</div>
       <div class="form-grid">
         <div class="form-group"><label class="form-label">DOT date</label><input class="form-input" id="f-dot-date" type="date"></div>
+        <div class="form-group"><label class="form-label">Note date</label><input class="form-input" id="f-note-date" type="date"></div>
+        <div class="form-group"><label class="form-label">Trustee</label><input class="form-input" id="f-dot-trustee" maxlength="200" placeholder="Blank leaves the underscore line"></div>
         <div class="form-group"><label class="form-label">Recording date</label><input class="form-input" id="f-recording-date" type="date"></div>
         <div class="form-group"><label class="form-label">Instrument number</label><input class="form-input" id="f-instrument" maxlength="40" placeholder="2026-007770"></div>
-        <div class="form-group"><label class="form-label">Book</label><input class="form-input" id="f-recording-book" maxlength="40" placeholder="Blank prints N/A"></div>
-        <div class="form-group"><label class="form-label">Page</label><input class="form-input" id="f-recording-page" maxlength="40" placeholder="Blank prints N/A"></div>
+        <div class="form-group"><label class="form-label">Book</label><input class="form-input" id="f-recording-book" maxlength="40" placeholder="Blank leaves the underscore line"></div>
+        <div class="form-group"><label class="form-label">Page</label><input class="form-input" id="f-recording-page" maxlength="40" placeholder="Blank leaves the underscore line"></div>
+        <div class="form-group form-full"><label class="form-label">Full legal description</label><textarea class="form-input" id="f-dot-full-legal" rows="3" maxlength="8000" placeholder="Optional. Leave blank and the assignment keeps only the short legal description."></textarea></div>
       </div>
       <div class="form-section" style="margin-top:16px">🖊️ Notary (assignment acknowledgment)</div>
       <div class="form-grid">
@@ -1410,17 +1413,48 @@ async function ensureFileData(fileId) {
   return f.data;
 }
 
+// Columns added for the assignment may not exist until supabase-setup.sql is run.
+// A missing column is dropped and the save is retried, so the rest of the loan
+// still saves. pendingColumnSkip tells the caller which fields were not stored.
+let pendingColumnSkip = '';
+async function saveSkippingUnknownColumns(write) {
+  let row = write.row;
+  const skipped = [];
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const { data: d, error } = await write.send(row);
+    if (!error) {
+      pendingColumnSkip = skipped.length
+        ? ' Not stored until the database update in supabase-setup.sql runs: ' + skipped.join(', ') + '.'
+        : '';
+      return d;
+    }
+    const missing = AssignmentMerge.unknownColumnName(error);
+    if (missing && Object.prototype.hasOwnProperty.call(row, missing)) {
+      console.warn('Skipping unknown column ' + missing);
+      skipped.push(missing);
+      row = { ...row };
+      delete row[missing];
+      continue;
+    }
+    console.error(write.label + ' error:', error);
+    showToast('Save failed: ' + error.message, 'error');
+    pendingColumnSkip = '';
+    return null;
+  }
+  showToast('Save failed: the database is missing columns this form uses. Run supabase-setup.sql.', 'error');
+  pendingColumnSkip = '';
+  return null;
+}
+
 async function dbSaveLoan(data, id) {
   const row = { ...data, user_id: currentUser.id };
-  if (id) {
-    const { data: d, error } = await sb.from('loans').update(row).eq('id', id).eq('user_id', currentUser.id).select().single();
-    if (error) { console.error('dbSaveLoan update error:', error); showToast('Save failed: ' + error.message, 'error'); return null; }
-    return d;
-  } else {
-    const { data: d, error } = await sb.from('loans').insert(row).select().single();
-    if (error) { console.error('dbSaveLoan insert error:', error); showToast('Save failed: ' + error.message, 'error'); return null; }
-    return d;
-  }
+  return saveSkippingUnknownColumns({
+    row: row,
+    label: 'dbSaveLoan',
+    send: (payload) => id
+      ? sb.from('loans').update(payload).eq('id', id).eq('user_id', currentUser.id).select().single()
+      : sb.from('loans').insert(payload).select().single(),
+  });
 }
 
 // Returns { ok:true } or { ok:false, error }. It used to return nothing and
@@ -1573,15 +1607,13 @@ async function dbUpdateVaultFile(id, updates) {
 
 async function dbSaveSettings(data) {
   const row = { ...data, user_id: currentUser.id, updated_at: new Date().toISOString() };
-  if (APP.settings?.id) {
-    const { data: d, error } = await sb.from('user_settings').update(row).eq('id', APP.settings.id).select().single();
-    if (error) { console.error('dbSaveSettings error:', error); showToast('Save failed: ' + error.message, 'error'); return null; }
-    return d;
-  } else {
-    const { data: d, error } = await sb.from('user_settings').insert(row).select().single();
-    if (error) { console.error('dbSaveSettings error:', error); showToast('Save failed: ' + error.message, 'error'); return null; }
-    return d;
-  }
+  return saveSkippingUnknownColumns({
+    row: row,
+    label: 'dbSaveSettings',
+    send: (payload) => APP.settings?.id
+      ? sb.from('user_settings').update(payload).eq('id', APP.settings.id).select().single()
+      : sb.from('user_settings').insert(payload).select().single(),
+  });
 }
 
 async function dbSaveLateFee(data) {
@@ -1911,6 +1943,9 @@ function openLoanModal(editId) {
     document.getElementById('f-legaldesc').value = l.legal_desc||'';
     document.getElementById('f-titled-owner').value = l.titled_owner||'';
     document.getElementById('f-dot-date').value = l.dot_date||'';
+    document.getElementById('f-note-date').value = l.note_date||'';
+    document.getElementById('f-dot-trustee').value = l.dot_trustee_name||'';
+    document.getElementById('f-dot-full-legal').value = l.dot_full_legal||'';
     document.getElementById('f-recording-date').value = l.recording_date||'';
     document.getElementById('f-instrument').value = l.instrument_number||'';
     document.getElementById('f-recording-book').value = l.recording_book||'';
@@ -2005,7 +2040,7 @@ function clearLoanForm() {
   ['f-borrower','f-seller','f-seller-phone','f-seller-address','f-price-paid','f-buyer-company','f-buyer-address','f-phone','f-email','f-ssn','f-buyer-state','f-buyer-county','f-state','f-county','f-parcel','f-acreage','f-address','f-legaldesc','f-titled-owner',
    'f-saleprice','f-down','f-loanamt','f-rate','f-origdate','f-firstpay','f-investor','f-inv-contact',
    'f-inv-date','f-inv-price','f-nb-name','f-nb-business','f-nb-phone','f-nb-email','f-nb-address','f-loan-servicer','f-loan-servicer-web','f-notes',
-   'f-dot-date','f-recording-date','f-instrument','f-recording-book','f-recording-page',
+   'f-dot-date','f-note-date','f-dot-trustee','f-dot-full-legal','f-recording-date','f-instrument','f-recording-book','f-recording-page',
    'f-notary-state','f-notary-county','f-notary-date','f-notary-name','f-notary-commission-number','f-notary-commission-county','f-notary-expires']
   .forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
   document.getElementById('f-term').value = '30';
@@ -2197,6 +2232,9 @@ async function saveLoan() {
   if (!rate || isNaN(rate)) return showToast('⚠️ Interest rate required', 'error');
   const assignmentError = AssignmentMerge.assignmentInputError({
     dot_date: document.getElementById('f-dot-date').value,
+    note_date: document.getElementById('f-note-date').value,
+    dot_trustee_name: document.getElementById('f-dot-trustee').value,
+    dot_full_legal: document.getElementById('f-dot-full-legal').value,
     recording_date: document.getElementById('f-recording-date').value,
     instrument_number: document.getElementById('f-instrument').value,
     recording_book: document.getElementById('f-recording-book').value,
@@ -2237,6 +2275,9 @@ async function saveLoan() {
     legal_desc: document.getElementById('f-legaldesc').value.trim(),
     titled_owner: document.getElementById('f-titled-owner').value.trim() || null,
     dot_date: document.getElementById('f-dot-date').value || null,
+    note_date: document.getElementById('f-note-date').value || null,
+    dot_trustee_name: document.getElementById('f-dot-trustee').value.trim() || null,
+    dot_full_legal: document.getElementById('f-dot-full-legal').value.trim() || null,
     recording_date: document.getElementById('f-recording-date').value || null,
     instrument_number: document.getElementById('f-instrument').value.trim() || null,
     recording_book: document.getElementById('f-recording-book').value.trim() || null,
@@ -2294,10 +2335,12 @@ async function saveLoan() {
   if (editingLoanId) {
     const idx = loans.findIndex(l => l.id === editingLoanId);
     if (idx >= 0) loans[idx] = saved;
-    showToast('✅ Loan updated!', 'success');
+    showToast('✅ Loan updated!' + pendingColumnSkip, pendingColumnSkip ? 'error' : 'success');
+    pendingColumnSkip = '';
   } else {
     loans.unshift(saved);
-    showToast('✅ Loan created!', 'success');
+    showToast('✅ Loan created!' + pendingColumnSkip, pendingColumnSkip ? 'error' : 'success');
+    pendingColumnSkip = '';
     setTimeout(() => openDetail(saved.id), 400);
 
     // Save deed PDF to Supabase Storage and vault
@@ -4183,7 +4226,8 @@ async function saveSettings() {
   if (!savedSettings) return;
   APP.settings = savedSettings;
   closeModal('settingsModal');
-  showToast('✅ Settings saved!', 'success');
+  showToast('✅ Settings saved!' + pendingColumnSkip, pendingColumnSkip ? 'error' : 'success');
+  pendingColumnSkip = '';
 }
 
 // ============================================================
@@ -4633,6 +4677,18 @@ function buildMergeData(loan) {
 }
 
 // Helper: get template file as Uint8Array (supports both storage and legacy base64)
+function compileTemplate(bytes, data) {
+  const zip = new PizZip(bytes.buffer);
+  // An empty {dot_full_legal} paragraph is removed before the tags are filled,
+  // so it does not leave a blank line under the short legal description.
+  AssignmentMerge.omitEmptyDotFullLegal(zip, data || {});
+  return new window.docxtemplater(zip, {
+    paragraphLoop: true, linebreaks: true,
+    nullGetter: () => '',
+    errorLogging: false,
+  });
+}
+
 async function getTemplateBytes(t) {
   if (t.data && t.data.startsWith('storage:')) {
     const path = t.data.replace('storage:', '');
@@ -4676,16 +4732,11 @@ async function executeTemplateGenerate() {
       t.data = full.data;
     }
     const bytes = await getTemplateBytes(t);
-    const zip = new PizZip(bytes.buffer);
-    const doc = new window.docxtemplater(zip, {
-      paragraphLoop: true, linebreaks: true,
-      nullGetter: () => '',
-      errorLogging: false,
-    });
     // Generating the purchase package from the Templates screen fixes the first
     // payment date just as the quick button does. Other templates do not.
     if (/purchase.*(agreement|contract)/i.test(t.name || '')) await setOriginationFromDocuments(loan);
     const data = buildMergeData(loan);
+    const doc = compileTemplate(bytes, data);
     try {
       doc.render(data);
     } catch (renderErr) {
@@ -4762,13 +4813,8 @@ async function quickGenerateAssignmentOfDOT() {
       template.data = full.data;
     }
     const bytes = await getTemplateBytes(template);
-    const zip = new PizZip(bytes.buffer);
-    const doc = new window.docxtemplater(zip, {
-      paragraphLoop: true, linebreaks: true,
-      nullGetter: () => '',
-      errorLogging: false,
-    });
     const data = buildMergeData(loan);
+    const doc = compileTemplate(bytes, data);
     try { doc.render(data); } catch (renderErr) {
       if (renderErr.properties && renderErr.properties.errors) {
         const details = renderErr.properties.errors.map(e =>
@@ -5007,12 +5053,10 @@ async function loadAgreementTemplate() {
 // today came from the same value living in two places.
 async function buildAgreementDocx(loan, template) {
   const bytes = await getTemplateBytes(template);
-  const zip = new PizZip(bytes.buffer);
-  const doc = new window.docxtemplater(zip, {
-    paragraphLoop: true, linebreaks: true, nullGetter: () => '', errorLogging: false,
-  });
   await setOriginationFromDocuments(loan);
-  doc.render(buildMergeData(loan));
+  const data = buildMergeData(loan);
+  const doc = compileTemplate(bytes, data);
+  doc.render(data);
   const blob = doc.getZip().generate({
     type: 'blob',
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -5094,15 +5138,10 @@ async function quickGeneratePurchaseAgreement() {
       template.data = full.data;
     }
     const bytes = await getTemplateBytes(template);
-    const zip = new PizZip(bytes.buffer);
-    const doc = new window.docxtemplater(zip, {
-      paragraphLoop: true, linebreaks: true,
-      nullGetter: () => '',
-      errorLogging: false,
-    });
     // Fix the first payment date from today's date before anything is merged.
     await setOriginationFromDocuments(loan);
     const data = buildMergeData(loan);
+    const doc = compileTemplate(bytes, data);
     try { doc.render(data); } catch (renderErr) {
       if (renderErr.properties && renderErr.properties.errors) {
         const details = renderErr.properties.errors.map(e =>
@@ -5271,21 +5310,24 @@ const MERGE_FIELDS = [
     ['{return_to_address_line1}', 'Return-to street'],
     ['{return_to_city_state_zip}', 'Return-to city, state, ZIP'],
     ['{loan_number}', 'Loan number (parcel number)'],
-    ['{assignor_name}', 'Assignor (company name; who this is stays unchanged)'],
-    ['{assignor_entity_type}', 'Assignor entity type, from company settings'],
-    ['{assignor_address}', 'Assignor address (company address)'],
+    ['{assignor_name}', 'Not filled — the template keeps its bracketed assignor name'],
+    ['{assignor_entity_type}', 'Not filled — the template keeps its bracketed entity type'],
+    ['{assignor_address}', 'Not filled — the template keeps its bracketed assignor address'],
     ['{assignee_name}', 'Assignee name'],
     ['{assignee_address}', 'Assignee address'],
-    ['{dot_date}', 'Deed of trust date'],
+    ['{dot_date}', 'Deed of trust date (never the package generation date)'],
+    ['{note_date}', 'Promissory note date (never the package generation date)'],
+    ['{dot_trustee_name}', 'DOT trustee (blank leaves the underscore line)'],
+    ['{dot_full_legal}', 'Optional full legal; blank removes that paragraph'],
     ['{original_borrower_name}', 'DOT grantor (buyer name, not renamed)'],
-    ['{original_beneficiary_name}', 'Original beneficiary (company name)'],
+    ['{original_beneficiary_name}', 'Not filled — the template keeps its own beneficiary placeholder'],
     ['{recording_date}', 'DOT recording date'],
     ['{instrument_number}', 'DOT instrument number'],
-    ['{recording_book}', 'Recording book, or N/A'],
-    ['{recording_page}', 'Recording page, or N/A'],
+    ['{recording_book}', 'Recording book (blank leaves the underscore line)'],
+    ['{recording_page}', 'Recording page (blank leaves the underscore line)'],
     ['{recording_county}', 'County, uppercase'],
     ['{signer_name}', 'Signer name (settings first and last)'],
-    ['{signer_title}', 'Signer title (company settings)'],
+    ['{signer_title}', 'Not filled — the template keeps its bracketed signer title'],
     ['{notary_state}', 'Notary state'],
     ['{notary_county}', 'Notary county'],
     ['{notary_day}', 'Notary day, such as 1st'],

@@ -143,6 +143,9 @@ ALTER TABLE vault_files ADD COLUMN IF NOT EXISTS sort_order integer DEFAULT 0;
 -- Dates are calendar dates, matching orig_date and inv_date. Text has no
 -- length cap here; the loan form rejects oversized or malformed values.
 alter table loans add column if not exists dot_date date;
+alter table loans add column if not exists note_date date;
+alter table loans add column if not exists dot_trustee_name text;
+alter table loans add column if not exists dot_full_legal text;
 alter table loans add column if not exists recording_date date;
 alter table loans add column if not exists instrument_number text;
 alter table loans add column if not exists recording_book text;

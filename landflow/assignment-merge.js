@@ -136,10 +136,41 @@
     return c.replace(/^salin$/i, 'Saline').toUpperCase();
   }
 
-  // Book and page print N/A when the stamp has neither. Other blanks stay blank
-  // so a template can keep an underscore for a value the notary writes in.
+  // Empty book and page stay blank so the template's underscore line remains.
   function bookOrPage(value) {
-    return text(value) || 'N/A';
+    return text(value);
+  }
+
+  // Drop a paragraph whose only text is {dot_full_legal} when that value is empty,
+  // so the short legal description is not followed by a blank line.
+  function omitEmptyDotFullLegal(zip, data) {
+    if (!zip || text(data && data.dot_full_legal)) return false;
+    const entry = zip.file('word/document.xml');
+    if (!entry || !entry.asText) return false;
+    const xml = entry.asText();
+    const next = xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, function (para) {
+      const visible = para
+        .replace(/<[^>]+>/g, '')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/\s+/g, '');
+      return visible === '{dot_full_legal}' ? '' : para;
+    });
+    if (next === xml) return false;
+    zip.file('word/document.xml', next);
+    return true;
+  }
+
+  // PostgREST / Postgres names the missing column when a migration has not run.
+  function unknownColumnName(error) {
+    const msg = [error && error.message, error && error.details, error && error.hint]
+      .filter(Boolean).join(' ');
+    let match = msg.match(/Could not find the '([^']+)' column/i);
+    if (match) return match[1];
+    match = msg.match(/column "?([a-zA-Z0-9_]+)"? (?:of relation|does not exist)/i);
+    if (match) return match[1];
+    return '';
   }
 
   function cleanLegalDescription(legalDesc, parcel, acreage) {
@@ -216,6 +247,7 @@
     const src = fields || {};
     const dates = [
       ['dot_date', 'DOT date'],
+      ['note_date', 'Note date'],
       ['recording_date', 'Recording date'],
       ['notary_date', 'Notary date'],
       ['notary_commission_expires', 'Notary commission expiration'],
@@ -236,7 +268,8 @@
       ['notary_state', 40], ['notary_county', 40], ['notary_name', 120],
       ['notary_commission_number', 40], ['notary_commission_county', 80],
       ['titled_owner', 200], ['signer_title', 80], ['assignor_entity_type', 160],
-      ['first_name', 80], ['last_name', 80],
+      ['first_name', 80], ['last_name', 80], ['dot_trustee_name', 200],
+      ['dot_full_legal', 8000],
     ];
     for (let j = 0; j < capped.length; j++) {
       if (text(src[capped[j][0]]).length > capped[j][1]) {
@@ -246,9 +279,15 @@
     return '';
   }
 
-  // Rev1 field names. Assignor name and address stay the company on file.
-  // Who the assignor should be is unanswered, so this does not pick an investor,
-  // a note buyer, or the borrower.
+  // These stay out of the merge. Rev2 prints them as bracketed text or underscores
+  // until the owner confirms a source. Filling them would replace that text.
+  const LEFT_IN_TEMPLATE = [
+    'assignor_name', 'assignor_address', 'assignor_entity_type',
+    'signer_title', 'original_beneficiary_name',
+  ];
+
+  // note_date and dot_date are the instrument dates. orig_date is only the day
+  // the purchase package was generated, so neither date may fall back to it.
   function buildAssignmentFields(loan, settings, options) {
     const row = loan || {};
     const company = settings || {};
@@ -271,15 +310,14 @@
       parcel_number: parcel,
       effective_date: formatMergeDate(row.inv_date),
       prepared_date: formatMergeDate(today),
-      assignor_name: text(company.company_name),
-      assignor_entity_type: text(company.assignor_entity_type),
-      assignor_address: text(company.company_address),
       assignee_name: text(row.investor) || text(row.nb_business) || text(row.nb_name),
       assignee_address: text(row.nb_address),
       dot_date: formatMergeDate(row.dot_date),
+      note_date: formatMergeDate(row.note_date),
+      dot_trustee_name: text(row.dot_trustee_name),
+      dot_full_legal: text(row.dot_full_legal),
       original_principal_amount: principal,
       original_borrower_name: text(row.borrower),
-      original_beneficiary_name: text(company.company_name),
       recording_date: formatMergeDate(row.recording_date),
       instrument_number: text(row.instrument_number),
       recording_book: bookOrPage(row.recording_book),
@@ -290,7 +328,6 @@
       property_zip: property.zip,
       legal_description: legal,
       signer_name: signer,
-      signer_title: text(company.signer_title),
       notary_state: text(row.notary_state),
       notary_county: text(row.notary_county),
       notary_day: formatNotaryDay(row.notary_date),
@@ -306,11 +343,11 @@
     'preparer_name', 'preparer_address_line1', 'preparer_city_state_zip',
     'return_to_name', 'return_to_address_line1', 'return_to_city_state_zip',
     'loan_number', 'parcel_number', 'effective_date', 'prepared_date',
-    'assignor_name', 'assignor_entity_type', 'assignor_address',
-    'assignee_name', 'assignee_address', 'dot_date', 'original_principal_amount',
-    'original_borrower_name', 'original_beneficiary_name', 'recording_date',
+    'assignee_name', 'assignee_address', 'dot_date', 'note_date', 'dot_trustee_name',
+    'dot_full_legal', 'original_principal_amount',
+    'original_borrower_name', 'recording_date',
     'instrument_number', 'recording_book', 'recording_page', 'recording_county',
-    'property_address', 'legal_description', 'signer_name', 'signer_title',
+    'property_address', 'legal_description', 'signer_name',
     'notary_state', 'notary_county', 'notary_day', 'notary_month_year',
     'notary_name', 'notary_commission_number', 'notary_commission_county',
     'notary_commission_expires',
@@ -318,6 +355,9 @@
 
   return {
     REV1_FIELDS: REV1_FIELDS,
+    LEFT_IN_TEMPLATE: LEFT_IN_TEMPLATE,
+    omitEmptyDotFullLegal: omitEmptyDotFullLegal,
+    unknownColumnName: unknownColumnName,
     formatMergeDate: formatMergeDate,
     formatCurrencyCents: formatCurrencyCents,
     formatNotaryDay: formatNotaryDay,
