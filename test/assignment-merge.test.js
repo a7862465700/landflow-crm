@@ -261,6 +261,33 @@ test("Assign DOT chooses the newest template and does not drop the older one", (
   assert.equal(merge.selectNewestAssignmentTemplate([]), null);
 });
 
+test("dotted revision numbers rank numerically", () => {
+  const sameTime = "2026-12-01T16:26:07.703Z";
+  const card = (name) => ({ cat_id: "template", name: name, created_at: sameTime });
+  assert.equal(
+    merge.selectNewestAssignmentTemplate([
+      card("Assignment_of_DOT_DRAFT_rev2.1.docx"),
+      card("Assignment_of_DOT_DRAFT_rev2.docx"),
+      card("Assignment_of_DOT_DRAFT_rev2.2.docx"),
+    ]).name,
+    "Assignment_of_DOT_DRAFT_rev2.2.docx"
+  );
+  assert.equal(
+    merge.selectNewestAssignmentTemplate([
+      card("Assignment_of_DOT_DRAFT_rev2.docx"),
+      card("Assignment_of_DOT_DRAFT_rev2.1.docx"),
+    ]).name,
+    "Assignment_of_DOT_DRAFT_rev2.1.docx"
+  );
+  assert.equal(
+    merge.selectNewestAssignmentTemplate([
+      card("Assignment_of_DOT_DRAFT_rev9.docx"),
+      card("Assignment_of_DOT_DRAFT_rev10.docx"),
+    ]).name,
+    "Assignment_of_DOT_DRAFT_rev10.docx"
+  );
+});
+
 test("note and DOT dates do not fall back to the package generation date", () => {
   const fields = merge.buildAssignmentFields({
     orig_date: "2026-09-18",
