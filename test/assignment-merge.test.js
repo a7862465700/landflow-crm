@@ -288,6 +288,53 @@ test("dotted revision numbers rank numerically", () => {
   );
 });
 
+test("assignor uses the loan, then the setting, and never the company", () => {
+  const company = {
+    company_name: "Some Other Company LLC",
+    company_address: "1 Main St, Denver, CO 80202",
+    default_assignor_name: "Default Holder LLC",
+    default_assignor_entity_type: "Wyoming limited liability company",
+    default_assignor_address_line1: "100 Default St",
+    default_assignor_city_state: "Jackson, WY",
+    default_assignor_zip: "83001-6402",
+    default_signer_title: "Manager",
+  };
+  const fromDefault = merge.buildAssignmentFields({ investor: "Buyer LLC" }, company);
+  assert.equal(fromDefault.assignor_name, "Default Holder LLC");
+  assert.equal(fromDefault.assignor_entity_type, "Wyoming limited liability company");
+  assert.equal(fromDefault.assignor_address_line1, "100 Default St");
+  assert.equal(fromDefault.assignor_city_state, "Jackson, WY");
+  assert.equal(fromDefault.assignor_zip, "83001-6402");
+  assert.equal(fromDefault.signer_title, "Manager");
+  assert.equal(fromDefault.assignor_address, "100 Default St, Jackson, WY 83001-6402");
+  assert.notEqual(fromDefault.assignor_name, company.company_name);
+  assert.equal(fromDefault.original_beneficiary_name, undefined);
+
+  const loan = {
+    assignor_name: "This Note Holder LLC",
+    assignor_zip: "11111",
+    signer_title: "Sole Member",
+    dot_beneficiary_name: "This Note Holder, LLC.",
+  };
+  const fromLoan = merge.buildAssignmentFields(loan, company);
+  assert.equal(fromLoan.assignor_name, "This Note Holder LLC");
+  assert.equal(fromLoan.assignor_zip, "11111");
+  assert.equal(fromLoan.assignor_address_line1, "100 Default St");
+  assert.equal(fromLoan.signer_title, "Sole Member");
+  assert.equal(fromLoan.original_beneficiary_name, "This Note Holder, LLC.");
+  assert.equal(merge.beneficiaryAssignorWarning(loan, company), "");
+  assert.equal(loan.assignor_name, "This Note Holder LLC");
+  assert.equal(loan.dot_beneficiary_name, "This Note Holder, LLC.");
+
+  const mismatchLoan = { dot_beneficiary_name: "Other Beneficiary LLC", assignor_name: "" };
+  const warning = merge.beneficiaryAssignorWarning(mismatchLoan, company);
+  assert.equal(warning, "Assignor is not the DOT beneficiary of record — a prior assignment may be needed.");
+  assert.equal(mismatchLoan.dot_beneficiary_name, "Other Beneficiary LLC");
+  assert.equal(mismatchLoan.assignor_name, "");
+  assert.equal(merge.beneficiaryAssignorWarning({ dot_beneficiary_name: "" }, company), "");
+  assert.equal(merge.beneficiaryAssignorWarning({}, { company_name: "Some Other Company LLC" }), "");
+});
+
 test("note and DOT dates do not fall back to the package generation date", () => {
   const fields = merge.buildAssignmentFields({
     orig_date: "2026-09-18",

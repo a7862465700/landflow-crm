@@ -158,6 +158,27 @@ alter table loans add column if not exists notary_name text;
 alter table loans add column if not exists notary_commission_number text;
 alter table loans add column if not exists notary_commission_county text;
 alter table loans add column if not exists notary_commission_expires date;
+alter table loans add column if not exists assignor_name text;
+alter table loans add column if not exists assignor_entity_type text;
+alter table loans add column if not exists assignor_address_line1 text;
+alter table loans add column if not exists assignor_city_state text;
+alter table loans add column if not exists assignor_zip text;
+alter table loans add column if not exists signer_title text;
+alter table loans add column if not exists dot_beneficiary_name text;
 
-alter table user_settings add column if not exists signer_title text;
-alter table user_settings add column if not exists assignor_entity_type text;
+alter table user_settings add column if not exists default_assignor_name text;
+alter table user_settings add column if not exists default_assignor_entity_type text;
+alter table user_settings add column if not exists default_assignor_address_line1 text;
+alter table user_settings add column if not exists default_assignor_city_state text;
+alter table user_settings add column if not exists default_assignor_zip text;
+alter table user_settings add column if not exists default_signer_title text;
+
+-- Optional. This file does not run the update below. Review it, then run it
+-- yourself if you want these assignor defaults stored. The app never inserts them.
+-- update user_settings set
+--   default_assignor_name = 'Hickory Street Finance LLC',
+--   default_assignor_entity_type = 'Wyoming limited liability company',
+--   default_assignor_address_line1 = '970 W Broadway # E324',
+--   default_assignor_city_state = 'Jackson, WY',
+--   default_assignor_zip = '83001-6402',
+--   default_signer_title = 'Sole Member';

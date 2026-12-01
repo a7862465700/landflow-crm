@@ -297,7 +297,13 @@
     const capped = [
       ['notary_state', 40], ['notary_county', 40], ['notary_name', 120],
       ['notary_commission_number', 40], ['notary_commission_county', 80],
-      ['titled_owner', 200], ['signer_title', 80], ['assignor_entity_type', 160],
+      ['titled_owner', 200], ['signer_title', 80], ['assignor_name', 200],
+      ['assignor_entity_type', 160], ['assignor_address_line1', 200],
+      ['assignor_city_state', 80], ['assignor_zip', 20],
+      ['default_assignor_name', 200], ['default_assignor_entity_type', 160],
+      ['default_assignor_address_line1', 200], ['default_assignor_city_state', 80],
+      ['default_assignor_zip', 20], ['default_signer_title', 80],
+      ['dot_beneficiary_name', 200],
       ['first_name', 80], ['last_name', 80], ['dot_trustee_name', 200],
       ['dot_full_legal', 8000],
     ];
@@ -309,13 +315,35 @@
     return '';
   }
 
-  // The owner has not confirmed these. They are not taken from company settings.
-  // The generator leaves the template's own tag in place.
+  // When a value is missing, the generator leaves the template's own tag in place.
+  // These are never copied from company_name or company_address.
   const LEFT_IN_TEMPLATE = [
     'assignor_name', 'assignor_entity_type', 'assignor_address',
     'assignor_address_line1', 'assignor_city_state', 'assignor_zip',
     'signer_title', 'original_beneficiary_name',
   ];
+
+  // Per-loan value, then the default-assignor setting. Blank means omit the key.
+  function preferLoanOrDefault(loanValue, defaultValue) {
+    return text(loanValue) || text(defaultValue);
+  }
+
+  // Case- and whitespace-insensitive, and commas and periods do not count.
+  function assignorBeneficiaryKey(name) {
+    return String(name == null ? '' : name)
+      .toLowerCase()
+      .replace(/[.,]/g, '')
+      .replace(/\s+/g, '');
+  }
+
+  // Empty beneficiary: no warning. A mismatch does not change either name.
+  function beneficiaryAssignorWarning(loan, settings) {
+    const beneficiary = text(loan && loan.dot_beneficiary_name);
+    if (!beneficiary) return '';
+    const assignor = preferLoanOrDefault(loan && loan.assignor_name, settings && settings.default_assignor_name);
+    if (assignorBeneficiaryKey(beneficiary) === assignorBeneficiaryKey(assignor)) return '';
+    return 'Assignor is not the DOT beneficiary of record — a prior assignment may be needed.';
+  }
 
   function cityState(parts) {
     if (parts.city && parts.state) return parts.city + ', ' + parts.state;
@@ -336,7 +364,19 @@
     const principal = formatCurrencyCents(row.loan_amount || 0);
     const parcel = text(row.parcel);
     const assigneeName = text(row.investor) || text(row.nb_business) || text(row.nb_name);
-    return {
+    // loans.investor is who the note is assigned to, not which entity currently
+    // holds it. There is no holder column, so the default assignor applies to
+    // every loan unless that loan stores its own assignor values.
+    const assignor = {
+      assignor_name: preferLoanOrDefault(row.assignor_name, company.default_assignor_name),
+      assignor_entity_type: preferLoanOrDefault(row.assignor_entity_type, company.default_assignor_entity_type),
+      assignor_address_line1: preferLoanOrDefault(row.assignor_address_line1, company.default_assignor_address_line1),
+      assignor_city_state: preferLoanOrDefault(row.assignor_city_state, company.default_assignor_city_state),
+      assignor_zip: preferLoanOrDefault(row.assignor_zip, company.default_assignor_zip),
+      signer_title: preferLoanOrDefault(row.signer_title, company.default_signer_title),
+    };
+    const beneficiary = text(row.dot_beneficiary_name);
+    const fields = {
       preparer_name: text(company.company_name),
       preparer_address_line1: preparer.line1 || text(company.company_address),
       preparer_city_state: cityState(preparer),
@@ -383,6 +423,13 @@
       notary_commission_county: text(row.notary_commission_county),
       notary_commission_expires: formatMergeDate(row.notary_commission_expires),
     };
+    Object.keys(assignor).forEach(function (key) {
+      if (assignor[key]) fields[key] = assignor[key];
+    });
+    const assignorLine = [assignor.assignor_address_line1, [assignor.assignor_city_state, assignor.assignor_zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+    if (assignorLine) fields.assignor_address = assignorLine;
+    if (beneficiary) fields.original_beneficiary_name = beneficiary;
+    return fields;
   }
 
   // Names in the rev2.1 template, in document order. Unconfirmed ones are listed
@@ -416,6 +463,7 @@
     cleanLegalDescription: cleanLegalDescription,
     recordingCounty: recordingCounty,
     titleMismatchWarning: titleMismatchWarning,
+    beneficiaryAssignorWarning: beneficiaryAssignorWarning,
     selectNewestAssignmentTemplate: selectNewestAssignmentTemplate,
     assignmentInputError: assignmentInputError,
     buildAssignmentFields: buildAssignmentFields,

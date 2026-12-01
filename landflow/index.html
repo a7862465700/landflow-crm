@@ -719,6 +719,17 @@ textarea.form-input{resize:vertical;min-height:80px}
         </div>
         <button type="button" class="btn btn-sm" style="background:var(--gold);color:#000;font-weight:600;white-space:nowrap" onclick="inviteNoteBuyerToHSF()">✉️ Invite to HSF</button>
       </div>
+      <div class="form-section" style="margin-top:16px">✍️ Assignor for this note</div>
+      <div style="font-size:12px;color:var(--text3);margin:-6px 0 10px">Blank fields use the default assignor in Settings. They are not taken from the company name or address.</div>
+      <div class="form-grid">
+        <div class="form-group"><label class="form-label">Assignor name</label><input class="form-input" id="f-assignor-name" maxlength="200"></div>
+        <div class="form-group"><label class="form-label">Entity type</label><input class="form-input" id="f-assignor-entity" maxlength="160"></div>
+        <div class="form-group form-full"><label class="form-label">Assignor street</label><input class="form-input" id="f-assignor-line1" maxlength="200"></div>
+        <div class="form-group"><label class="form-label">Assignor city, state</label><input class="form-input" id="f-assignor-city-state" maxlength="80" placeholder="City, ST"></div>
+        <div class="form-group"><label class="form-label">Assignor ZIP</label><input class="form-input" id="f-assignor-zip" maxlength="20"></div>
+        <div class="form-group"><label class="form-label">Signer title</label><input class="form-input" id="f-signer-title" maxlength="80"></div>
+        <div class="form-group form-full"><label class="form-label">DOT beneficiary of record</label><input class="form-input" id="f-dot-beneficiary" maxlength="200" placeholder="Name on the recorded deed of trust, exactly as written"></div>
+      </div>
       <div class="form-section" style="margin-top:16px">📜 Deed of Trust recording</div>
       <div class="form-grid">
         <div class="form-group"><label class="form-label">DOT date</label><input class="form-input" id="f-dot-date" type="date"></div>
@@ -866,8 +877,13 @@ textarea.form-input{resize:vertical;min-height:80px}
         <div class="form-group form-full"><label class="form-label">Company Name</label><input class="form-input" id="set-company" placeholder="Elk Creek Group USA LLC"></div>
         <div class="form-group"><label class="form-label">Signer first name</label><input class="form-input" id="set-first" maxlength="80" placeholder="Richard"></div>
         <div class="form-group"><label class="form-label">Signer last name</label><input class="form-input" id="set-last" maxlength="80" placeholder="Alberty"></div>
-        <div class="form-group"><label class="form-label">Signer title</label><input class="form-input" id="set-signer-title" maxlength="80" placeholder="Sole member"></div>
-        <div class="form-group"><label class="form-label">Assignor entity type</label><input class="form-input" id="set-entity-type" maxlength="160" placeholder="a Wyoming limited liability company"></div>
+        <div class="form-group form-full" style="border-top:1px solid var(--border);padding-top:12px;margin-top:4px"><label class="form-label">Default assignor</label><div style="font-size:12px;color:var(--text3)">Used when a loan leaves its assignor blank. Edit these here; they are not filled in by the app.</div></div>
+        <div class="form-group form-full"><label class="form-label">Default assignor name</label><input class="form-input" id="set-default-assignor-name" maxlength="200"></div>
+        <div class="form-group form-full"><label class="form-label">Default entity type</label><input class="form-input" id="set-default-assignor-entity" maxlength="160"></div>
+        <div class="form-group form-full"><label class="form-label">Default assignor street</label><input class="form-input" id="set-default-assignor-line1" maxlength="200"></div>
+        <div class="form-group"><label class="form-label">Default city, state</label><input class="form-input" id="set-default-assignor-city" maxlength="80" placeholder="City, ST"></div>
+        <div class="form-group"><label class="form-label">Default ZIP</label><input class="form-input" id="set-default-assignor-zip" maxlength="20"></div>
+        <div class="form-group form-full"><label class="form-label">Default signer title</label><input class="form-input" id="set-default-signer-title" maxlength="80"></div>
         <div class="form-group form-full"><label class="form-label">Company Address</label><input class="form-input" id="set-address" placeholder="123 Main St, Suite 100, Denver CO 80202"></div>
         <div class="form-group"><label class="form-label">Phone</label><input class="form-input" id="set-phone" type="tel" placeholder="5550000000"></div>
         <div class="form-group"><label class="form-label">Email</label><input class="form-input" id="set-email" type="email" placeholder="info@company.com"></div>
@@ -1946,6 +1962,13 @@ function openLoanModal(editId) {
     document.getElementById('f-note-date').value = l.note_date||'';
     document.getElementById('f-dot-trustee').value = l.dot_trustee_name||'';
     document.getElementById('f-dot-full-legal').value = l.dot_full_legal||'';
+    document.getElementById('f-assignor-name').value = l.assignor_name||'';
+    document.getElementById('f-assignor-entity').value = l.assignor_entity_type||'';
+    document.getElementById('f-assignor-line1').value = l.assignor_address_line1||'';
+    document.getElementById('f-assignor-city-state').value = l.assignor_city_state||'';
+    document.getElementById('f-assignor-zip').value = l.assignor_zip||'';
+    document.getElementById('f-signer-title').value = l.signer_title||'';
+    document.getElementById('f-dot-beneficiary').value = l.dot_beneficiary_name||'';
     document.getElementById('f-recording-date').value = l.recording_date||'';
     document.getElementById('f-instrument').value = l.instrument_number||'';
     document.getElementById('f-recording-book').value = l.recording_book||'';
@@ -2040,7 +2063,8 @@ function clearLoanForm() {
   ['f-borrower','f-seller','f-seller-phone','f-seller-address','f-price-paid','f-buyer-company','f-buyer-address','f-phone','f-email','f-ssn','f-buyer-state','f-buyer-county','f-state','f-county','f-parcel','f-acreage','f-address','f-legaldesc','f-titled-owner',
    'f-saleprice','f-down','f-loanamt','f-rate','f-origdate','f-firstpay','f-investor','f-inv-contact',
    'f-inv-date','f-inv-price','f-nb-name','f-nb-business','f-nb-phone','f-nb-email','f-nb-address','f-loan-servicer','f-loan-servicer-web','f-notes',
-   'f-dot-date','f-note-date','f-dot-trustee','f-dot-full-legal','f-recording-date','f-instrument','f-recording-book','f-recording-page',
+   'f-dot-date','f-note-date','f-dot-trustee','f-dot-full-legal','f-dot-beneficiary','f-recording-date','f-instrument','f-recording-book','f-recording-page',
+   'f-assignor-name','f-assignor-entity','f-assignor-line1','f-assignor-city-state','f-assignor-zip','f-signer-title',
    'f-notary-state','f-notary-county','f-notary-date','f-notary-name','f-notary-commission-number','f-notary-commission-county','f-notary-expires']
   .forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
   document.getElementById('f-term').value = '30';
@@ -2247,6 +2271,13 @@ async function saveLoan() {
     notary_commission_county: document.getElementById('f-notary-commission-county').value,
     notary_commission_expires: document.getElementById('f-notary-expires').value,
     titled_owner: document.getElementById('f-titled-owner').value,
+    assignor_name: document.getElementById('f-assignor-name').value,
+    assignor_entity_type: document.getElementById('f-assignor-entity').value,
+    assignor_address_line1: document.getElementById('f-assignor-line1').value,
+    assignor_city_state: document.getElementById('f-assignor-city-state').value,
+    assignor_zip: document.getElementById('f-assignor-zip').value,
+    signer_title: document.getElementById('f-signer-title').value,
+    dot_beneficiary_name: document.getElementById('f-dot-beneficiary').value,
   });
   if (assignmentError) return showToast('⚠️ ' + assignmentError, 'error');
   // Origination date is no longer required: it is blank until the deed of trust
@@ -2274,6 +2305,13 @@ async function saveLoan() {
     address: document.getElementById('f-address').value,
     legal_desc: document.getElementById('f-legaldesc').value.trim(),
     titled_owner: document.getElementById('f-titled-owner').value.trim() || null,
+    assignor_name: document.getElementById('f-assignor-name').value.trim() || null,
+    assignor_entity_type: document.getElementById('f-assignor-entity').value.trim() || null,
+    assignor_address_line1: document.getElementById('f-assignor-line1').value.trim() || null,
+    assignor_city_state: document.getElementById('f-assignor-city-state').value.trim() || null,
+    assignor_zip: document.getElementById('f-assignor-zip').value.trim() || null,
+    signer_title: document.getElementById('f-signer-title').value.trim() || null,
+    dot_beneficiary_name: document.getElementById('f-dot-beneficiary').value.trim() || null,
     dot_date: document.getElementById('f-dot-date').value || null,
     note_date: document.getElementById('f-note-date').value || null,
     dot_trustee_name: document.getElementById('f-dot-trustee').value.trim() || null,
@@ -4173,8 +4211,12 @@ function openSettingsModal() {
   document.getElementById('set-company').value = s.company_name || '';
   document.getElementById('set-first').value = s.first_name || '';
   document.getElementById('set-last').value = s.last_name || '';
-  document.getElementById('set-signer-title').value = s.signer_title || '';
-  document.getElementById('set-entity-type').value = s.assignor_entity_type || '';
+  document.getElementById('set-default-assignor-name').value = s.default_assignor_name || '';
+  document.getElementById('set-default-assignor-entity').value = s.default_assignor_entity_type || '';
+  document.getElementById('set-default-assignor-line1').value = s.default_assignor_address_line1 || '';
+  document.getElementById('set-default-assignor-city').value = s.default_assignor_city_state || '';
+  document.getElementById('set-default-assignor-zip').value = s.default_assignor_zip || '';
+  document.getElementById('set-default-signer-title').value = s.default_signer_title || '';
   document.getElementById('set-address').value = s.company_address || '';
   document.getElementById('set-phone').value = s.company_phone || '';
   document.getElementById('set-email').value = s.company_email || '';
@@ -4209,8 +4251,12 @@ async function saveSettings() {
     company_name: document.getElementById('set-company').value.trim(),
     first_name: document.getElementById('set-first').value.trim(),
     last_name: document.getElementById('set-last').value.trim(),
-    signer_title: document.getElementById('set-signer-title').value.trim(),
-    assignor_entity_type: document.getElementById('set-entity-type').value.trim(),
+    default_assignor_name: document.getElementById('set-default-assignor-name').value.trim(),
+    default_assignor_entity_type: document.getElementById('set-default-assignor-entity').value.trim(),
+    default_assignor_address_line1: document.getElementById('set-default-assignor-line1').value.trim(),
+    default_assignor_city_state: document.getElementById('set-default-assignor-city').value.trim(),
+    default_assignor_zip: document.getElementById('set-default-assignor-zip').value.trim(),
+    default_signer_title: document.getElementById('set-default-signer-title').value.trim(),
     company_address: document.getElementById('set-address').value.trim(),
     company_phone: document.getElementById('set-phone').value.trim(),
     company_email: document.getElementById('set-email').value.trim(),
@@ -4733,6 +4779,10 @@ async function executeTemplateGenerate() {
   const t = vaultFiles.find(f => f.id === templateId);
   const loan = loans.find(l => l.id === loanId);
   if (!t || !loan) return showToast('Template or loan not found', 'error');
+  if (/assignment[_\s-]*of[_\s-]*dot/i.test(t.name || '')) {
+    const beneficiaryWarning = AssignmentMerge.beneficiaryAssignorWarning(loan, APP.settings);
+    if (beneficiaryWarning && !confirm(beneficiaryWarning + '\n\nGenerate anyway? The names will not be changed.')) return;
+  }
 
   showToast('Generating document…');
   try {
@@ -4816,6 +4866,8 @@ async function quickGenerateAssignmentOfDOT() {
   if (!template) return showToast('No Assignment of DOT template found. Upload one under Templates first.', 'error');
   const titleWarning = AssignmentMerge.titleMismatchWarning(loan);
   if (titleWarning && !confirm(titleWarning + '\n\nGenerate the assignment anyway? The buyer name will not be changed.')) return;
+  const beneficiaryWarning = AssignmentMerge.beneficiaryAssignorWarning(loan, APP.settings);
+  if (beneficiaryWarning && !confirm(beneficiaryWarning + '\n\nGenerate anyway? The names will not be changed.')) return;
   showToast('Generating Assignment of DOT from ' + template.name + '…');
   try {
     if (!template.data) {
@@ -5325,11 +5377,11 @@ const MERGE_FIELDS = [
     ['{return_to_zip}', 'Return-to ZIP'],
     ['{return_to_city_state_zip}', 'Older templates: return-to city, state, and ZIP together'],
     ['{loan_number}', 'Loan number (parcel number)'],
-    ['{assignor_name}', 'Not filled — the template keeps this placeholder'],
-    ['{assignor_entity_type}', 'Not filled — the template keeps this placeholder'],
-    ['{assignor_address_line1}', 'Not filled — the template keeps this placeholder'],
-    ['{assignor_city_state}', 'Not filled — the template keeps this placeholder'],
-    ['{assignor_zip}', 'Not filled — the template keeps this placeholder'],
+    ['{assignor_name}', 'This loan’s assignor, or the default assignor in Settings'],
+    ['{assignor_entity_type}', 'This loan’s entity type, or the Settings default'],
+    ['{assignor_address_line1}', 'This loan’s assignor street, or the Settings default'],
+    ['{assignor_city_state}', 'This loan’s assignor city and state, or the Settings default'],
+    ['{assignor_zip}', 'This loan’s assignor ZIP, or the Settings default'],
     ['{assignee_name}', 'Assignee name'],
     ['{assignee_address_line1}', 'Assignee street'],
     ['{assignee_city_state}', 'Assignee city, state'],
@@ -5340,14 +5392,14 @@ const MERGE_FIELDS = [
     ['{dot_trustee_name}', 'DOT trustee (blank leaves the underscore line)'],
     ['{dot_full_legal}', 'Optional full legal; blank removes that paragraph'],
     ['{original_borrower_name}', 'DOT grantor (buyer name, not renamed)'],
-    ['{original_beneficiary_name}', 'Not filled — the template keeps its own beneficiary placeholder'],
+    ['{original_beneficiary_name}', 'Beneficiary named on the recorded deed of trust'],
     ['{recording_date}', 'DOT recording date'],
     ['{instrument_number}', 'DOT instrument number'],
     ['{recording_book}', 'Recording book (blank leaves the underscore line)'],
     ['{recording_page}', 'Recording page (blank leaves the underscore line)'],
     ['{recording_county}', 'County, uppercase'],
     ['{signer_name}', 'Signer name (settings first and last)'],
-    ['{signer_title}', 'Not filled — the template keeps its bracketed signer title'],
+    ['{signer_title}', 'This loan’s signer title, or the Settings default'],
     ['{notary_state}', 'Notary state'],
     ['{notary_county}', 'Notary county'],
     ['{notary_day}', 'Notary day, such as 1st'],
