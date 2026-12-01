@@ -19,6 +19,7 @@
      below (jspdf, html2canvas, pizzip, docxtemplater, jszip, mammoth)
      are only referenced inside function bodies and can keep defer. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="template-picker.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script defer src="https://unpkg.com/pizzip@3.2.0/dist/pizzip.js"></script>
@@ -2973,7 +2974,7 @@ function viewInvoice(id) {
     ${sett.company_address ? `<div>${sett.company_address}</div>` : ''}
     ${sett.company_phone ? `<div>Phone: ${fmtPhone(sett.company_phone)}</div>` : ''}
     ${sett.company_email ? `<div>Email: ${sett.company_email}</div>` : ''}
-    <div style="margin-top:8px">Mail payments to: 970 West Broadway, Suite E, 324, Jackson, Wyoming 83002</div>
+    <div style="margin-top:8px">Mail payments to: 970 W Broadway, Suite E324, Jackson, WY 83001-6402</div>
   </div>
   <div class="footer">LandFlow CRM · Seller Finance Management · Please remit payment by the due date shown above</div>
   </body></html>`);
@@ -4195,7 +4196,7 @@ function generateMonthlyStatement(loanId) {
       </div>
       <div style="margin-top:8px;font-size:12px"><strong>Amount Enclosed: $</strong> ______________</div>
       ${s.company_name ? `<div style="margin-top:12px;font-size:11px;color:#666">Make payable to: <strong>${s.company_name}</strong></div>` : ''}
-      <div style="font-size:11px;color:#666">Mail to: 970 West Broadway, Suite E, 324, Jackson, Wyoming 83002</div>
+      <div style="font-size:11px;color:#666">Mail to: 970 W Broadway, Suite E324, Jackson, WY 83001-6402</div>
       ${s.company_phone ? `<div style="font-size:11px;color:#666">Phone: ${fmtPhone(s.company_phone)}</div>` : ''}
       ${s.company_email ? `<div style="font-size:11px;color:#666">Email: ${s.company_email}</div>` : ''}
     </div>`;
@@ -4518,7 +4519,7 @@ function buildMergeData(loan) {
     // Company / Lender
     company_name: s.company_name || '', company_address: s.company_address || '',
     company_phone: fmtPhone(s.company_phone) || '', company_email: s.company_email || '',
-    mailing_address: '970 West Broadway, Suite E, 324, Jackson, Wyoming 83002',
+    mailing_address: '970 W Broadway, Suite E324, Jackson, WY 83001-6402',
     // Dates
     today: fmtDate(today.toISOString()),
     today_long: today.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
@@ -4881,11 +4882,12 @@ async function syncSaleDocsFromDropbox() {
   );
 }
 
-// Finds the Purchase Agreement template and loads its bytes once. Returned so a
-// bulk run fetches it a single time rather than per loan.
+// Finds the newest Purchase Agreement template and loads its bytes once. Returned
+// so a bulk run fetches it a single time rather than per loan. An older card
+// whose name also matches stays in the library and is not used.
 async function loadAgreementTemplate() {
-  const template = vaultFiles.find(f =>
-    f.cat_id === 'template' && /purchase.*(agreement|contract)/i.test(f.name)
+  const template = TemplatePicker.selectNewestTemplate(
+    vaultFiles, /purchase.*(agreement|contract)/i
   );
   if (!template) throw new Error('No Purchase Agreement template found. Upload one under Templates first.');
   if (!template.data) {
@@ -4973,10 +4975,9 @@ async function quickGeneratePurchaseAgreement() {
   if (!loanId) return showToast('No loan selected', 'error');
   const loan = loans.find(l => l.id === loanId);
   if (!loan) return showToast('Loan not found', 'error');
-  // Find the purchase agreement template by name
-  const template = vaultFiles.find(f =>
-    f.cat_id === 'template' &&
-    /purchase.*(agreement|contract)/i.test(f.name)
+  // Newest purchase agreement or contract. The first name match can be the old card.
+  const template = TemplatePicker.selectNewestTemplate(
+    vaultFiles, /purchase.*(agreement|contract)/i
   );
   if (!template) return showToast('No Purchase Agreement template found. Upload one under Templates first.', 'error');
   showToast('Generating Purchase Agreement…');
