@@ -73,8 +73,77 @@ test("text columns are trimmed and capped", () => {
     recording_page: "p".repeat(fields.PAGE_MAX),
   });
   assert.equal(fields.INSTRUMENT_MAX, 64);
+  assert.ok(fields.INSTRUMENT_MAX >= 50);
   assert.equal(fields.BOOK_MAX, 32);
   assert.equal(fields.PAGE_MAX, 32);
+});
+
+test("a long instrument number round-trips through save, load, and buildMergeData unchanged", () => {
+  const instrument = "Instr. No. 2024R-012345 / Saline Co. Ref. No. 0012345";
+  assert.ok(instrument.length >= 50);
+  assert.ok(instrument.length <= fields.INSTRUMENT_MAX);
+
+  const saved = fields.columnsFromForm({
+    dot_date: "2024-06-15",
+    recording_date: "2024-07-02",
+    instrument_number: instrument,
+    recording_book: "N/A",
+    recording_page: "12/A",
+  });
+  assert.equal(saved.instrument_number, instrument);
+
+  // The editor copies the stored column into the input with no second cap.
+  assert.match(html, /getElementById\('f-instrument-number'\)\.value = l\.instrument_number\|\|''/);
+  const loaded = { instrument_number: saved.instrument_number || "" };
+  assert.equal(loaded.instrument_number, instrument);
+
+  const mergeStart = html.indexOf("function buildMergeData");
+  const mergeEnd = html.indexOf("async function getTemplateBytes");
+  assert.ok(mergeStart > 0 && mergeEnd > mergeStart);
+  const buildMergeData = new Function(
+    "APP",
+    "calcPayment",
+    "calcRealBalance",
+    "parseLocalDate",
+    "firstPaymentDate",
+    "fmtDate",
+    "fmt",
+    "fmtD",
+    "fmtPhone",
+    "numberToWords",
+    "writtenDate",
+    "RecordingFields",
+    html.slice(mergeStart, mergeEnd) + "\nreturn buildMergeData;"
+  )(
+    { settings: {} },
+    function () { return 0; },
+    function () { return { balance: 0 }; },
+    parseLocalDate,
+    function (d) { return d; },
+    fmtDate,
+    function () { return ""; },
+    function () { return ""; },
+    function (p) { return p || ""; },
+    function () { return ""; },
+    function () { return ""; },
+    fields
+  );
+  const merged = buildMergeData({
+    id: "loan-1",
+    loan_amount: 12500,
+    rate: 10,
+    term: 30,
+    orig_date: "2019-01-30",
+    book_page: "12/34",
+    dot_date: saved.dot_date,
+    recording_date: saved.recording_date,
+    instrument_number: loaded.instrument_number,
+    recording_book: saved.recording_book,
+    recording_page: saved.recording_page,
+  });
+  assert.equal(merged.instrument_number, instrument);
+  assert.equal(merged.recording_book, "N/A");
+  assert.equal(merged.recording_page, "12/A");
 });
 
 test("the loan form labels, date inputs, and length caps match the save path", () => {
@@ -85,7 +154,7 @@ test("the loan form labels, date inputs, and length caps match the save path", (
   }
   assert.match(html, /<label class="form-label">DOT Date<\/label><input class="form-input" id="f-dot-date" type="date">/);
   assert.match(html, /<label class="form-label">Recording Date<\/label><input class="form-input" id="f-recording-date" type="date">/);
-  assert.match(html, /<label class="form-label">Instrument Number<\/label><input class="form-input" id="f-instrument-number" maxlength="64"/);
+  assert.match(html, /<div class="form-group form-full"><label class="form-label">Instrument Number<\/label><input class="form-input" id="f-instrument-number" maxlength="64"/);
   assert.match(html, /<label class="form-label">Book<\/label><input class="form-input" id="f-recording-book" maxlength="32"/);
   assert.match(html, /<label class="form-label">Page<\/label><input class="form-input" id="f-recording-page" maxlength="32"/);
   assert.match(field("f-dot-date"), /type="date"/);
