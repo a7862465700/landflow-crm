@@ -26,6 +26,7 @@
 <script defer src="https://unpkg.com/docxtemplater@3.68.3/build/docxtemplater.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+<script src="payment-duplicate.js"></script>
 <style>
 :root {
   /* ── Light theme (main area) ── */
@@ -783,6 +784,22 @@ textarea.form-input{resize:vertical;min-height:80px}
   </div>
 </div>
 
+<!-- Same loan and amount already posted this month. Confirm before a second row. -->
+<div class="modal-overlay" id="duplicatePaymentModal" style="z-index:700">
+  <div class="modal" style="max-width:440px" role="dialog" aria-modal="true" aria-labelledby="duplicatePaymentTitle">
+    <div class="modal-head">
+      <div class="modal-title" id="duplicatePaymentTitle">Payment already posted</div>
+    </div>
+    <div class="modal-body">
+      <p id="duplicatePaymentText" style="font-size:14px;line-height:1.5;margin:0"></p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="duplicatePaymentCancel" type="button">Cancel</button>
+      <button class="btn btn-green" id="duplicatePaymentConfirm" type="button">Post another</button>
+    </div>
+  </div>
+</div>
+
 <!-- INVOICE MODAL -->
 <div class="modal-overlay" id="invoiceModal">
   <div class="modal">
@@ -1441,6 +1458,29 @@ async function dbDeleteLoan(id) {
   return { ok:true };
 }
 
+let paymentSaveInFlight = null;
+
+function askDuplicatePayment(match) {
+  return new Promise((resolve) => {
+    const overlay = document.getElementById('duplicatePaymentModal');
+    const text = document.getElementById('duplicatePaymentText');
+    const okBtn = document.getElementById('duplicatePaymentConfirm');
+    const cancelBtn = document.getElementById('duplicatePaymentCancel');
+    text.textContent = PaymentDuplicate.confirmMessage(match);
+    overlay.classList.add('open');
+    function finish(yes) {
+      overlay.classList.remove('open');
+      okBtn.removeEventListener('click', onOk);
+      cancelBtn.removeEventListener('click', onCancel);
+      resolve(yes);
+    }
+    function onOk() { finish(true); }
+    function onCancel() { finish(false); }
+    okBtn.addEventListener('click', onOk);
+    cancelBtn.addEventListener('click', onCancel);
+  });
+}
+
 async function dbSavePayment(data) {
   // Phase 08 (CRM-003): every insert self-identifies as 'landflow' and
   // records the admin who entered it in posted_by. user_id stays as the
@@ -1452,31 +1492,54 @@ async function dbSavePayment(data) {
     posted_by: currentUser.id,
     source: 'landflow',
   };
-  // CRM-DUP (2026-06): idempotency guard. A re-run of the monthly payment
-  // entry (or an accidental double-save) was inserting a SECOND payment for
-  // the same loan + same month + same amount. No borrower pays twice in one
-  // month, so if a matching row already exists (from any source — LandFlow or
-  // an HSF-posted row), skip the insert and warn instead of duplicating.
-  if (row.loan_id && row.date && row.amount != null) {
-    const ym = String(row.date).slice(0, 7);            // 'YYYY-MM'
-    let [yy, mm] = ym.split('-').map(Number);
-    const monthStart = ym + '-01';
-    mm += 1; if (mm > 12) { mm = 1; yy += 1; }
-    const monthEnd = yy + '-' + String(mm).padStart(2, '0') + '-01';
-    const { data: existing } = await sb.from('payments')
-      .select('id')
-      .eq('loan_id', row.loan_id)
-      .eq('amount', row.amount)
-      .gte('date', monthStart)
-      .lt('date', monthEnd)
-      .limit(1);
-    if (existing && existing.length) {
-      showToast('⚠️ A payment for this month is already recorded — skipped to avoid a duplicate', 'error');
-      return null;
-    }
+  // One in-flight save per loan/date/amount. A double click shares that
+  // promise, so Confirm cannot insert the row twice.
+  const flightKey = [row.loan_id, row.date, row.amount, row.source].join('|');
+  if (paymentSaveInFlight && paymentSaveInFlight.key === flightKey) {
+    return paymentSaveInFlight.promise;
   }
-  const { data: d } = await sb.from('payments').insert(row).select().single();
-  return d;
+  let settle;
+  const flight = new Promise((resolve) => { settle = resolve; });
+  paymentSaveInFlight = { key: flightKey, promise: flight };
+  try {
+    // A same-month amount from Hickory or from an earlier partial asks
+    // before a second row is written. Only an immediate retry of this
+    // exact LandFlow save is skipped with no prompt.
+    if (row.loan_id && row.date && row.amount != null) {
+      const ym = String(row.date).slice(0, 7);
+      let [yy, mm] = ym.split('-').map(Number);
+      const monthStart = ym + '-01';
+      mm += 1; if (mm > 12) { mm = 1; yy += 1; }
+      const monthEnd = yy + '-' + String(mm).padStart(2, '0') + '-01';
+      const { data: existing } = await sb.from('payments')
+        .select('id, loan_id, date, amount, source, created_at')
+        .eq('loan_id', row.loan_id)
+        .eq('amount', row.amount)
+        .gte('date', monthStart)
+        .lt('date', monthEnd);
+      const decision = PaymentDuplicate.decide(existing || [], row, Date.now());
+      if (decision.action === 'skip') {
+        showToast('⚠️ That payment was just saved — skipped the duplicate', 'error');
+        settle(null);
+        return null;
+      }
+      if (decision.action === 'confirm') {
+        const yes = await askDuplicatePayment(decision.match);
+        if (!yes) {
+          settle(null);
+          return null;
+        }
+      }
+    }
+    const { data: d } = await sb.from('payments').insert(row).select().single();
+    settle(d);
+    return d;
+  } catch (err) {
+    settle(null);
+    throw err;
+  } finally {
+    if (paymentSaveInFlight && paymentSaveInFlight.promise === flight) paymentSaveInFlight = null;
+  }
 }
 
 async function dbDeletePayment(id) {
