@@ -20,6 +20,7 @@
      are only referenced inside function bodies and can keep defer. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="template-picker.js"></script>
+<script src="recording-fields.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script defer src="https://unpkg.com/pizzip@3.2.0/dist/pizzip.js"></script>
@@ -692,6 +693,14 @@ textarea.form-input{resize:vertical;min-height:80px}
         <div class="form-group"><label class="form-label">Investor Contact</label><input class="form-input" id="f-inv-contact" placeholder="Robert Kline"></div>
         <div class="form-group"><label class="form-label">Assignment Date</label><input class="form-input" id="f-inv-date" type="date"></div>
         <div class="form-group"><label class="form-label">Note Purchase Price</label><input class="form-input" id="f-inv-price" type="number" placeholder="12000"></div>
+      </div>
+      <div class="form-section" style="margin-top:16px">📄 Recorded Deed of Trust</div>
+      <div class="form-grid">
+        <div class="form-group"><label class="form-label">DOT Date</label><input class="form-input" id="f-dot-date" type="date"></div>
+        <div class="form-group"><label class="form-label">Recording Date</label><input class="form-input" id="f-recording-date" type="date"></div>
+        <div class="form-group form-full"><label class="form-label">Instrument Number</label><input class="form-input" id="f-instrument-number" maxlength="64" autocomplete="off"></div>
+        <div class="form-group"><label class="form-label">Book</label><input class="form-input" id="f-recording-book" maxlength="32" placeholder="N/A" autocomplete="off"></div>
+        <div class="form-group"><label class="form-label">Page</label><input class="form-input" id="f-recording-page" maxlength="32" placeholder="N/A" autocomplete="off"></div>
       </div>
       <div class="form-section" style="margin-top:16px;display:flex;align-items:center;justify-content:space-between">
         <span>🤝 Note Buyer</span>
@@ -1959,6 +1968,11 @@ function openLoanModal(editId) {
     document.getElementById('f-inv-contact').value = l.inv_contact||'';
     document.getElementById('f-inv-date').value = l.inv_date||'';
     document.getElementById('f-inv-price').value = l.inv_price||'';
+    document.getElementById('f-dot-date').value = l.dot_date||'';
+    document.getElementById('f-recording-date').value = l.recording_date||'';
+    document.getElementById('f-instrument-number').value = l.instrument_number||'';
+    document.getElementById('f-recording-book').value = l.recording_book||'';
+    document.getElementById('f-recording-page').value = l.recording_page||'';
     document.getElementById('f-nb-name').value = l.nb_name||'';
     document.getElementById('f-nb-business').value = l.nb_business||'';
     document.getElementById('f-nb-phone').value = l.nb_phone||'';
@@ -2014,7 +2028,7 @@ function enableLoanEdit() {
 function clearLoanForm() {
   ['f-borrower','f-seller','f-seller-phone','f-seller-address','f-price-paid','f-buyer-company','f-buyer-address','f-phone','f-email','f-ssn','f-buyer-state','f-buyer-county','f-state','f-county','f-parcel','f-acreage','f-address','f-legaldesc',
    'f-saleprice','f-down','f-loanamt','f-rate','f-origdate','f-firstpay','f-investor','f-inv-contact',
-   'f-inv-date','f-inv-price','f-nb-name','f-nb-business','f-nb-phone','f-nb-email','f-nb-address','f-loan-servicer','f-loan-servicer-web','f-notes']
+   'f-inv-date','f-inv-price','f-dot-date','f-recording-date','f-instrument-number','f-recording-book','f-recording-page','f-nb-name','f-nb-business','f-nb-phone','f-nb-email','f-nb-address','f-loan-servicer','f-loan-servicer-web','f-notes']
   .forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
   document.getElementById('f-term').value = '30';
   document.getElementById('f-balloon').value = '';
@@ -2205,6 +2219,13 @@ async function saveLoan() {
   if (!rate || isNaN(rate)) return showToast('⚠️ Interest rate required', 'error');
   // Origination date is no longer required: it is blank until the deed of trust
   // package is generated, which sets it (see setOriginationFromDocuments).
+  const recording = RecordingFields.columnsFromForm({
+    dot_date: document.getElementById('f-dot-date').value,
+    recording_date: document.getElementById('f-recording-date').value,
+    instrument_number: document.getElementById('f-instrument-number').value,
+    recording_book: document.getElementById('f-recording-book').value,
+    recording_page: document.getElementById('f-recording-page').value,
+  });
   const data = {
     borrower, loan_amount: loanAmount, rate, orig_date: origDate || null,
     seller: document.getElementById('f-seller').value.trim(),
@@ -2238,6 +2259,11 @@ async function saveLoan() {
     inv_contact: document.getElementById('f-inv-contact').value.trim(),
     inv_date: document.getElementById('f-inv-date').value || null,
     inv_price: parseFloat(document.getElementById('f-inv-price').value)||0,
+    dot_date: recording.dot_date,
+    recording_date: recording.recording_date,
+    instrument_number: recording.instrument_number,
+    recording_book: recording.recording_book,
+    recording_page: recording.recording_page,
     nb_name: document.getElementById('f-nb-name').value.trim(),
     nb_business: document.getElementById('f-nb-business').value.trim(),
     nb_phone: document.getElementById('f-nb-phone').value.trim(),
@@ -4530,6 +4556,11 @@ function buildMergeData(loan) {
   // Helper: format raw number with commas and 2 decimals (no $ sign) e.g. 125,000.00
   const fmtNum2 = v => { const n = parseFloat(v); return isNaN(n) ? '' : n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}); };
 
+  // rev3.2 assignment card. Dates use fmtDate, the same formatter as inv_date.
+  // An empty value stays an empty string. dot_date does not fall back to orig_date,
+  // and book/page are the loan columns, not vault_files.book_page.
+  const recording = RecordingFields.mergeFields(loan, fmtDate);
+
   return {
     // Borrower / Buyer
     borrower: loan.borrower || '', buyer_company: loan.buyer_company || '', buyer_address: loan.buyer_address || '',
@@ -4565,6 +4596,11 @@ function buildMergeData(loan) {
     inv_date: fmtDate(loan.inv_date), inv_price: fmtNum(loan.inv_price),
     inv_price_fmt: fmt(loan.inv_price || 0),
     inv_price_words: numberToWords(loan.inv_price),
+    dot_date: recording.dot_date,
+    recording_date: recording.recording_date,
+    instrument_number: recording.instrument_number,
+    recording_book: recording.recording_book,
+    recording_page: recording.recording_page,
     nb_name: loan.nb_name || '', nb_business: loan.nb_business || '',
     nb_phone: fmtPhone(loan.nb_phone) || '', nb_email: loan.nb_email || '',
     nb_address: loan.nb_address || '',
@@ -5206,6 +5242,11 @@ const MERGE_FIELDS = [
     ['{inv_price_words}', 'Purchase price (written out)'],
     ['{nb_name}', 'Note buyer name'], ['{nb_business}', 'Business name'],
     ['{nb_phone}', 'Phone'], ['{nb_email}', 'Email'], ['{nb_address}', 'Address'],
+  ]},
+  { section: 'Recorded Deed of Trust', fields: [
+    ['{dot_date}', 'DOT Date'], ['{recording_date}', 'Recording Date'],
+    ['{instrument_number}', 'Instrument Number'],
+    ['{recording_book}', 'Book'], ['{recording_page}', 'Page'],
   ]},
   { section: 'Company / Lender', fields: [
     ['{company_name}', 'Company name'], ['{company_address}', 'Company address'],
