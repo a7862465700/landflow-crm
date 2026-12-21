@@ -24,6 +24,22 @@ const isHickoryHeld = new Function(extractFn("isHickoryHeld") + "; return isHick
 const isNoteSold = new Function(
   extractFn("isHickoryHeld") + "\n" + extractFn("isNoteSold") + "; return isNoteSold;"
 )();
+const getBadge = new Function(
+  "liveLoanStatus",
+  "balloonDate",
+  extractFn("isHickoryHeld") + "\n" + extractFn("getBadge") + "; return getBadge;"
+)(() => "current", () => null);
+
+function assignmentFilter() {
+  const match = html.match(
+    /label:'Missing Assignment Documents'[\s\S]*?filter:(\(l\) =>[\s\S]*?)\s*\},/
+  );
+  assert.ok(match, "Missing Assignment Documents filter should exist");
+  return new Function(
+    "vaultFiles",
+    extractFn("isHickoryHeld") + "\nreturn " + match[1] + ";"
+  )([]);
+}
 
 test("Hickory-held notes with placeholder email are in-house, not sold", () => {
   const loan = {
@@ -68,11 +84,57 @@ test("loan cards and Buyers view badge sold vs Hickory-held from holder fields",
   assert.match(html, /function isHickoryHeld\(l\)/);
   assert.match(html, /function isNoteSold\(l\)/);
   assert.equal((html.match(/isNoteSold\(l\)/g) || []).length >= 2, true);
-  assert.equal((html.match(/Held by Hickory Street/g) || []).length, 2);
+  assert.equal((html.match(/Held by Hickory Street/g) || []).length >= 3, true);
   assert.equal(html.includes('title="Note sold — outside lender assigned"'), true);
   assert.equal(html.includes('title="Held in-house by Hickory Street Finance"'), true);
   assert.equal(html.includes("(l.nb_email && l.nb_email.trim())"), false);
-  assert.match(html, /if \(l\.investor\) return '<span class="badge badge-assigned">Assigned<\/span>';/);
-  assert.match(html, /label:'Missing Assignment Documents'/);
   assert.match(html, /id="f-sold"/);
+  assert.match(
+    html,
+    /label:'Not Posted on Paperstac',\s+severity:'amber', type:'custom', filter:\(l\) => !l\.paperstac_posted && \(!l\.nb_email \|\| !l\.nb_email\.trim\(\)\)/
+  );
+});
+
+test("getBadge shows Held by Hickory Street for Hickory-held notes, never Assigned or Sold", () => {
+  const badge = getBadge({
+    investor: "Hickory Street Finance LLC",
+    nb_business: "Hickory Street Finance LLC",
+    nb_name: "",
+  });
+  assert.match(badge, /Held by Hickory Street/);
+  assert.equal(badge.includes("Assigned"), false);
+  assert.equal(badge.includes("Sold"), false);
+});
+
+test("getBadge keeps Assigned for outside-holder notes", () => {
+  const badge = getBadge({
+    investor: "Jane Outside LLC",
+    nb_business: "Jane Outside LLC",
+    nb_name: "Jane Outside",
+  });
+  assert.match(badge, /Assigned/);
+  assert.equal(badge.includes("Held by Hickory Street"), false);
+});
+
+test("Missing Assignment Documents excludes Hickory-held notes and still flags outside holders", () => {
+  const filter = assignmentFilter();
+  assert.equal(
+    filter({
+      id: "hickory-1",
+      investor: "Hickory Street Finance LLC",
+      nb_business: "Hickory Street Finance LLC",
+      nb_name: "",
+    }),
+    false
+  );
+  assert.equal(
+    filter({
+      id: "outside-1",
+      investor: "Jane Outside LLC",
+      nb_business: "Jane Outside LLC",
+      nb_name: "Jane Outside",
+    }),
+    true
+  );
+  assert.equal(!!filter({ id: "open-1", investor: "", nb_business: "", nb_name: "" }), false);
 });
