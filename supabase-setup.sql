@@ -37,6 +37,12 @@ create table if not exists loans (
   nb_address text,
   notes text,
   sold boolean default false,
+  -- Recorded deed of trust. Book and page are text so the literal 'N/A' is valid.
+  dot_date date,
+  recording_date date,
+  instrument_number text,
+  recording_book text,
+  recording_page text,
   created_at timestamptz default now()
 );
 
@@ -138,3 +144,13 @@ create policy "Users delete own vault files" on vault_files for delete using (au
 
 -- Phase 1: Add sort_order for stock photo ordering
 ALTER TABLE vault_files ADD COLUMN IF NOT EXISTS sort_order integer DEFAULT 0;
+
+-- Recorded deed of trust fields for the assignment card.
+-- Nullable, with no default, so existing loans stay valid and this does not rewrite the table.
+-- Book and page are text because Saline County values may be the literal 'N/A'.
+-- Loans row level security is unchanged. The existing policies are by row, so these columns follow them.
+ALTER TABLE loans ADD COLUMN IF NOT EXISTS dot_date date;
+ALTER TABLE loans ADD COLUMN IF NOT EXISTS recording_date date;
+ALTER TABLE loans ADD COLUMN IF NOT EXISTS instrument_number text;
+ALTER TABLE loans ADD COLUMN IF NOT EXISTS recording_book text;
+ALTER TABLE loans ADD COLUMN IF NOT EXISTS recording_page text;
